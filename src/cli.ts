@@ -3,14 +3,25 @@ import { Command } from 'commander';
 import pc from 'picocolors';
 import { runImport } from './commands/import.js';
 import { runInit } from './commands/init.js';
-import { runSync } from './commands/sync.js';
+import { runSync, type ConflictPolicy } from './commands/sync.js';
 import { startWatch } from './commands/watch.js';
 import { compactDiffLines, computeLineDiff } from './core/diff.js';
+import {
+  promptImportConflict,
+  promptSyncConflict,
+} from './core/prompt.js';
 import {
   SUPPORTED_TARGETS,
   TargetNameSchema,
   type TargetName,
 } from './types.js';
+
+const CONFLICT_POLICIES: ConflictPolicy[] = [
+  'prompt',
+  'overwrite',
+  'skip',
+  'fail',
+];
 
 function parseTargetsOption(value?: string): TargetName[] | undefined {
   if (!value) return undefined;
@@ -34,14 +45,27 @@ function parseTargetsOption(value?: string): TargetName[] | undefined {
   return targets;
 }
 
+function parseConflictPolicy(value?: string): ConflictPolicy {
+  if (!value) {
+    return process.stdin.isTTY && process.stdout.isTTY ? 'prompt' : 'skip';
+  }
+  const normalized = value.trim().toLowerCase() as ConflictPolicy;
+  if (!CONFLICT_POLICIES.includes(normalized)) {
+    throw new Error(
+      `Invalid --on-conflict value "${value}". Use one of: ${CONFLICT_POLICIES.join(', ')}`,
+    );
+  }
+  return normalized;
+}
+
 const program = new Command();
 
 program
   .name('dotai')
   .description(
-    'Single source of truth to sync AI coding rules and MCP configs across tools.',
+    'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.2.0');
+  .version('0.3.0');
 
 program
   .command('init')
@@ -63,7 +87,7 @@ program
     console.log('');
     console.log(
       pc.cyan(
-        'Next: edit files in .dotai/ and run `dotai sync` to generate tool configs.',
+        'Next: edit files in .dotai/ (rules/, skills/, mcp.json) and run `dotai sync`.',
       ),
     );
   });
@@ -71,7 +95,7 @@ program
 program
   .command('sync')
   .description(
-    'Generate and update tool-specific rules and MCP configs from .dotai/',
+    'Generate and update tool-specific rules, skills, and MCP configs from .dotai/',
   )
   .option(
     '-t, --target <targets>',
@@ -85,8 +109,12 @@ program
   )
   .option(
     '--clean',
-    'Remove orphaned dotai-generated rule files that no longer exist in .dotai/',
+    'Remove orphaned dotai-generated rule/skill files that no longer exist in .dotai/',
     false,
+  )
+  .option(
+    '--on-conflict <policy>',
+    'How to handle unmanaged existing files: prompt, overwrite, skip, fail',
   )
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
   .action(
@@ -95,21 +123,26 @@ program
       dryRun: boolean;
       check: boolean;
       clean: boolean;
+      onConflict?: string;
       dir: string;
     }) => {
       const targets = parseTargetsOption(opts.target);
+      const onConflict = parseConflictPolicy(opts.onConflict);
       const result = await runSync({
         rootDir: opts.dir,
         targets,
         dryRun: opts.dryRun,
         check: opts.check,
         clean: opts.clean,
+        onConflict,
+        resolveConflict:
+          onConflict === 'prompt' ? promptSyncConflict : undefined,
       });
 
       if (result.files.length === 0) {
         console.log(
           pc.yellow(
-            'No files to generate. Add rules in .dotai/rules/ or enable servers in .dotai/mcp.json.',
+            'No files to generate. Add rules in .dotai/rules/, skills in .dotai/skills/, or enable servers in .dotai/mcp.json.',
           ),
         );
         return;
@@ -118,12 +151,16 @@ program
       for (const item of result.files) {
         const tag =
           item.status === 'created'
-            ? pc.green('+ create ')
+            ? pc.green('+ create  ')
             : item.status === 'updated'
-              ? pc.yellow('~ update ')
+              ? pc.yellow('~ update  ')
               : item.status === 'deleted'
-                ? pc.red('- delete ')
-                : pc.dim('= synced ');
+                ? pc.red('- delete  ')
+                : item.status === 'conflict'
+                  ? pc.magenta('! conflict')
+                  : item.status === 'imported'
+                    ? pc.cyan('< import  ')
+                    : pc.dim('= synced  ');
         const targetLabel = pc.dim(`[${item.file.target}]`);
         console.log(`${tag} ${item.file.relativePath} ${targetLabel}`);
       }
@@ -139,12 +176,26 @@ program
         }
       } else if (opts.dryRun) {
         console.log(`\n${pc.cyan('Dry run complete. No files were modified.')}`);
+      } else if (onConflict === 'fail' && result.hasConflicts) {
+        console.error(
+          `\n${pc.red('Aborted due to conflicts.')} Re-run with \`--on-conflict prompt\` or \`--on-conflict overwrite\`.`,
+        );
+        process.exitCode = 1;
       } else {
         const changedCount = result.files.filter(
-          (f) => f.status !== 'unchanged',
+          (f) =>
+            f.status === 'created' ||
+            f.status === 'updated' ||
+            f.status === 'deleted' ||
+            f.status === 'imported',
         ).length;
+        const conflictCount = result.files.filter(
+          (f) => f.status === 'conflict',
+        ).length;
+        const suffix =
+          conflictCount > 0 ? `, ${pc.magenta(`${conflictCount} skipped (conflict)`)}` : '';
         console.log(
-          `\n${pc.green('Done:')} ${changedCount} file(s) changed, ${result.files.length - changedCount} unchanged.`,
+          `\n${pc.green('Done:')} ${changedCount} file(s) changed, ${result.files.length - changedCount - conflictCount} unchanged${suffix}.`,
         );
       }
     },
@@ -170,6 +221,7 @@ program
       targets,
       dryRun: true,
       clean: opts.clean,
+      onConflict: 'skip',
     });
 
     const changed = result.files.filter((f) => f.status !== 'unchanged');
@@ -184,7 +236,9 @@ program
           ? pc.green
           : item.status === 'deleted'
             ? pc.red
-            : pc.yellow;
+            : item.status === 'conflict'
+              ? pc.magenta
+              : pc.yellow;
       console.log(
         `\n${pc.bold(pc.cyan(item.file.relativePath))} ${statusColor(`(${item.status})`)}`,
       );
@@ -215,7 +269,7 @@ program
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
   )
-  .option('--clean', 'Include orphaned dotai-generated rule files', false)
+  .option('--clean', 'Include orphaned dotai-generated rule/skill files', false)
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
   .action(async (opts: { target?: string; clean: boolean; dir: string }) => {
     const targets = parseTargetsOption(opts.target);
@@ -224,6 +278,7 @@ program
       targets,
       dryRun: true,
       clean: opts.clean,
+      onConflict: 'skip',
     });
 
     if (result.files.length === 0) {
@@ -239,13 +294,19 @@ program
             ? pc.yellow('outdated')
             : item.status === 'deleted'
               ? pc.red('orphan  ')
-              : pc.green('synced  ');
+              : item.status === 'conflict'
+                ? pc.magenta('conflict')
+                : pc.green('synced  ');
       console.log(
         `${badge}  ${item.file.relativePath} ${pc.dim(`(${item.file.target})`)}`,
       );
     }
 
-    if (result.outOfSync) {
+    if (result.hasConflicts) {
+      console.log(
+        `\n${pc.magenta('Conflicts detected:')} run \`dotai sync\` to resolve them interactively.`,
+      );
+    } else if (result.outOfSync) {
       console.log(
         `\n${pc.yellow('Run `dotai sync` to bring all files up to date.')}`,
       );
@@ -263,7 +324,7 @@ program
   )
   .option(
     '--clean',
-    'Remove orphaned dotai-generated rule files automatically',
+    'Remove orphaned dotai-generated rule/skill files automatically',
     false,
   )
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
@@ -313,18 +374,26 @@ program
 program
   .command('import')
   .description(
-    'Import existing rules and MCP configs from this repository into .dotai/',
+    'Import existing rules, skills, and MCP configs from this repository into .dotai/',
   )
   .option('-f, --force', 'Overwrite existing files/servers in .dotai/', false)
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
   .action(async (opts: { force: boolean; dir: string }) => {
-    const result = await runImport({ rootDir: opts.dir, force: opts.force });
+    const isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+    const result = await runImport({
+      rootDir: opts.dir,
+      force: opts.force,
+      resolveSkillConflict: isInteractive ? promptImportConflict : undefined,
+    });
 
     if (result.createdConfig) {
       console.log(`${pc.green('+ created')}  .dotai/config.json`);
     }
     for (const rule of result.importedRules) {
       console.log(`${pc.green('+ rule   ')}  ${rule}`);
+    }
+    for (const skill of result.importedSkills) {
+      console.log(`${pc.green('+ skill  ')}  ${skill}`);
     }
     for (const server of result.importedServers) {
       console.log(`${pc.green('+ mcp    ')}  ${server}`);
@@ -333,9 +402,12 @@ program
     if (
       !result.createdConfig &&
       result.importedRules.length === 0 &&
+      result.importedSkills.length === 0 &&
       result.importedServers.length === 0
     ) {
-      console.log(pc.yellow('No new rules or MCP servers found to import.'));
+      console.log(
+        pc.yellow('No new rules, skills, or MCP servers found to import.'),
+      );
     } else {
       console.log(
         `\n${pc.cyan('Import complete. Run `dotai sync` to regenerate target files.')}`,

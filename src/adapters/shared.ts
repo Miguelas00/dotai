@@ -1,8 +1,11 @@
 import {
   isHttpMcpServer,
+  type GeneratedFile,
   type McpConfig,
   type McpServerConfig,
   type RuleDocument,
+  type SkillDocument,
+  type TargetName,
 } from '../types.js';
 
 export const GENERATED_MD_BANNER =
@@ -169,4 +172,62 @@ export function renderZedSettingsJson(mcp: McpConfig): string {
   }
 
   return `${JSON.stringify({ context_servers }, null, 2)}\n`;
+}
+
+/**
+ * Inserts the dotai generated banner into a Markdown file while keeping
+ * any leading YAML frontmatter (`--- ... ---`) at line 1 so skill parsers stay valid.
+ */
+export function injectMarkdownBanner(raw: string): string {
+  const normalized = raw.replace(/\r\n/g, '\n');
+  if (normalized.includes(GENERATED_MD_BANNER)) {
+    return normalized.endsWith('\n') ? normalized : `${normalized}\n`;
+  }
+
+  if (normalized.startsWith('---\n')) {
+    const endIdx = normalized.indexOf('\n---', 4);
+    if (endIdx !== -1) {
+      const fm = normalized.slice(0, endIdx + 4);
+      const rest = normalized.slice(endIdx + 4).replace(/^\n+/, '');
+      return `${fm}\n\n${GENERATED_MD_BANNER}\n\n${rest.trimEnd()}\n`;
+    }
+  }
+
+  return `${GENERATED_MD_BANNER}\n\n${normalized.trimEnd()}\n`;
+}
+
+export function stripMarkdownBanner(raw: string): string {
+  return raw
+    .replace(/\r\n/g, '\n')
+    .replace(`${GENERATED_MD_BANNER}\n\n`, '')
+    .replace(`${GENERATED_MD_BANNER}\n`, '')
+    .replace(GENERATED_MD_BANNER, '');
+}
+
+export function generateSkillFiles(
+  skills: SkillDocument[],
+  skillsDirName: string,
+  target: TargetName,
+  targetSkillsRoot: string,
+): GeneratedFile[] {
+  const files: GeneratedFile[] = [];
+
+  for (const skill of skills) {
+    for (const file of skill.files) {
+      const isMarkdown = /\.(md|mdc)$/i.test(file.relativePath);
+      const content = isMarkdown
+        ? injectMarkdownBanner(file.content)
+        : file.content;
+
+      files.push({
+        relativePath: `${targetSkillsRoot}/${skill.slug}/${file.relativePath}`,
+        content,
+        target,
+        kind: 'skill',
+        sourceRelativePath: `${skillsDirName}/${skill.slug}/${file.relativePath}`,
+      });
+    }
+  }
+
+  return files;
 }

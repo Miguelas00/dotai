@@ -31,6 +31,13 @@ export const MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
   cline: '.clinerules',
 };
 
+export const SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
+  cursor: '.cursor/skills',
+  claude: '.claude/skills',
+  codex: '.codex/skills',
+  antigravity: '.agent/skills',
+};
+
 export function generateFilesForTargets(
   bundle: SourceBundle,
   targets?: TargetName[],

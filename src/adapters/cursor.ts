@@ -2,6 +2,7 @@ import { formatFrontmatter } from '../core/frontmatter.js';
 import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
 import {
   GENERATED_MD_BANNER,
+  generateSkillFiles,
   getActiveServers,
   renderStandardMcpJson,
 } from './shared.js';
@@ -35,6 +36,15 @@ export const cursorAdapter: TargetAdapter = {
         kind: 'rule',
       });
     }
+
+    files.push(
+      ...generateSkillFiles(
+        bundle.skills,
+        bundle.config.skillsDir,
+        'cursor',
+        '.cursor/skills',
+      ),
+    );
 
     if (getActiveServers(bundle.mcp).length > 0) {
       files.push({

@@ -1,7 +1,7 @@
 {
   "name": "@miguelass/dotai",
-  "version": "0.2.0",
-  "description": "Single source of truth to sync AI coding rules and MCP server configs across Cursor, Claude Code, GitHub Copilot, Codex, Antigravity, Windsurf, Cline, and Zed.",
+  "version": "0.3.0",
+  "description": "Single source of truth to sync AI coding rules, skills, and MCP server configs across Cursor, Claude Code, GitHub Copilot, Codex, Antigravity, Windsurf, Cline, and Zed.",
   "type": "module",
   "bin": {
     "dotai": "dist/cli.js"
@@ -38,6 +38,7 @@
     "cline",
     "zed",
     "rules",
+    "skills",
     "dotfiles"
   ],
   "author": "Miguelas00",

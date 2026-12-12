@@ -6,6 +6,8 @@ import {
   type DotaiConfig,
   type McpConfig,
   type RuleDocument,
+  type SkillDocument,
+  type SkillFile,
   type SourceBundle,
 } from '../types.js';
 import { parseRuleMarkdown } from './frontmatter.js';
@@ -28,6 +30,31 @@ export function slugifyFilename(fileName: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9-_]+/g, '-')
     .replace(/^-+|-+$/g, '') || 'rule';
+}
+
+async function readSkillFilesRecursive(
+  baseDir: string,
+  currentDir: string,
+): Promise<SkillFile[]> {
+  const entries = await fs.readdir(currentDir, { withFileTypes: true });
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  const collected: SkillFile[] = [];
+
+  for (const entry of entries) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      collected.push(...(await readSkillFilesRecursive(baseDir, fullPath)));
+    } else if (entry.isFile()) {
+      const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
+      const raw = await fs.readFile(fullPath, 'utf8');
+      collected.push({
+        relativePath: rel,
+        content: raw.replace(/\r\n/g, '\n'),
+      });
+    }
+  }
+
+  return collected;
 }
 
 export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
@@ -82,6 +109,27 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     }
   }
 
+  const skillsPath = path.join(dotaiDir, config.skillsDir);
+  const skills: SkillDocument[] = [];
+  if (await fileExists(skillsPath)) {
+    const entries = await fs.readdir(skillsPath, { withFileTypes: true });
+    const skillDirs = entries
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort((a, b) => a.localeCompare(b));
+
+    for (const dirName of skillDirs) {
+      const dirPath = path.join(skillsPath, dirName);
+      const files = await readSkillFilesRecursive(dirPath, dirPath);
+      if (files.length === 0) continue;
+      skills.push({
+        slug: slugifyFilename(dirName),
+        dirPath,
+        files,
+      });
+    }
+  }
+
   const mcpPath = path.join(dotaiDir, config.mcpFile);
   let mcp: McpConfig = { servers: {} };
   if (await fileExists(mcpPath)) {
@@ -102,6 +150,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     dotaiDir,
     config,
     rules,
+    skills,
     mcp,
   };
 }

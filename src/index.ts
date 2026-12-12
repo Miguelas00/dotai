@@ -7,8 +7,17 @@ export {
   type DiffLine,
 } from './core/diff.js';
 export {
+  promptSyncConflict,
+  promptImportConflict,
+  type ConflictDecision,
+  type SyncConflictInfo,
+  type ImportConflictDecision,
+  type ImportSkillConflictInfo,
+} from './core/prompt.js';
+export {
   ADAPTERS,
   MULTI_RULE_DIRS,
+  SKILL_TARGET_DIRS,
   generateFilesForTargets,
 } from './adapters/index.js';
 export { runInit, type InitOptions, type InitResult } from './commands/init.js';
@@ -18,6 +27,7 @@ export {
   type SyncResult,
   type SyncFileResult,
   type FileSyncStatus,
+  type ConflictPolicy,
 } from './commands/sync.js';
 export {
   runImport,

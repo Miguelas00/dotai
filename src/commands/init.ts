@@ -17,6 +17,7 @@ const DEFAULT_CONFIG = `${JSON.stringify(
   {
     targets: [...SUPPORTED_TARGETS],
     rulesDir: 'rules',
+    skillsDir: 'skills',
     mcpFile: 'mcp.json',
   },
   null,

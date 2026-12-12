@@ -1,5 +1,6 @@
 import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
 import {
+  generateSkillFiles,
   getActiveServers,
   renderCombinedMarkdown,
   renderStandardMcpJson,
@@ -19,6 +20,15 @@ export const claudeAdapter: TargetAdapter = {
         kind: 'rule',
       });
     }
+
+    files.push(
+      ...generateSkillFiles(
+        bundle.skills,
+        bundle.config.skillsDir,
+        'claude',
+        '.claude/skills',
+      ),
+    );
 
     if (getActiveServers(bundle.mcp).length > 0) {
       files.push({

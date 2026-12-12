@@ -17,6 +17,7 @@ const mockBundle: SourceBundle = {
       'zed',
     ],
     rulesDir: 'rules',
+    skillsDir: 'skills',
     mcpFile: 'mcp.json',
   },
   rules: [
@@ -29,6 +30,7 @@ const mockBundle: SourceBundle = {
       content: '- Prefer strict TypeScript.',
     },
   ],
+  skills: [],
   mcp: {
     servers: {
       filesystem: {

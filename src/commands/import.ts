@@ -1,12 +1,19 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { GENERATED_MD_BANNER } from '../adapters/shared.js';
+import {
+  GENERATED_MD_BANNER,
+  stripMarkdownBanner,
+} from '../adapters/shared.js';
 import { formatFrontmatter, parseRuleMarkdown } from '../core/frontmatter.js';
 import {
   CONFIG_FILE_NAME,
   DOTAI_DIR_NAME,
   slugifyFilename,
 } from '../core/loader.js';
+import type {
+  ImportConflictDecision,
+  ImportSkillConflictInfo,
+} from '../core/prompt.js';
 import {
   McpServerConfigSchema,
   SUPPORTED_TARGETS,
@@ -16,11 +23,16 @@ import {
 export interface ImportOptions {
   rootDir: string;
   force?: boolean;
+  resolveSkillConflict?: (
+    info: ImportSkillConflictInfo,
+  ) => Promise<ImportConflictDecision>;
 }
 
 export interface ImportResult {
   importedRules: string[];
+  importedSkills: string[];
   importedServers: string[];
+  skillConflicts: string[];
   createdConfig: boolean;
 }
 
@@ -34,6 +46,34 @@ async function readIfExists(filePath: string): Promise<string | null> {
 
 function isGeneratedByDotai(content: string): boolean {
   return content.includes(GENERATED_MD_BANNER);
+}
+
+async function listSkillFilesRecursive(
+  baseDir: string,
+  currentDir: string,
+): Promise<Array<{ rel: string; content: string }>> {
+  let entries: Array<{ name: string; isFile(): boolean; isDirectory(): boolean }>;
+  try {
+    entries = await fs.readdir(currentDir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+
+  entries.sort((a, b) => a.name.localeCompare(b.name));
+  const collected: Array<{ rel: string; content: string }> = [];
+
+  for (const entry of entries) {
+    const fullPath = path.join(currentDir, entry.name);
+    if (entry.isDirectory()) {
+      collected.push(...(await listSkillFilesRecursive(baseDir, fullPath)));
+    } else if (entry.isFile()) {
+      const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
+      const raw = await fs.readFile(fullPath, 'utf8');
+      collected.push({ rel, content: raw.replace(/\r\n/g, '\n') });
+    }
+  }
+
+  return collected;
 }
 
 function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
@@ -68,12 +108,15 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const force = Boolean(options.force);
   const dotaiDir = path.join(rootDir, DOTAI_DIR_NAME);
   const rulesDir = path.join(dotaiDir, 'rules');
+  const skillsDir = path.join(dotaiDir, 'skills');
 
   await fs.mkdir(rulesDir, { recursive: true });
 
   const result: ImportResult = {
     importedRules: [],
+    importedSkills: [],
     importedServers: [],
+    skillConflicts: [],
     createdConfig: false,
   };
 
@@ -84,6 +127,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       {
         targets: [...SUPPORTED_TARGETS],
         rulesDir: 'rules',
+        skillsDir: 'skills',
         mcpFile: 'mcp.json',
       },
       null,
@@ -97,7 +141,6 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const ruleSources: Array<{ slug: string; raw: string; fallbackDesc: string }> =
     [];
 
-  // Multi-file rule directories
   const multiDirs = [
     path.join(rootDir, '.cursor', 'rules'),
     path.join(rootDir, '.agent', 'rules'),
@@ -119,7 +162,6 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     }
   }
 
-  // Single-file rule sources
   const singleFiles: Array<{ rel: string; slug: string; desc: string }> = [
     { rel: '.cursorrules', slug: 'cursorrules', desc: 'Imported from .cursorrules' },
     { rel: 'CLAUDE.md', slug: 'claude', desc: 'Imported from CLAUDE.md' },
@@ -159,7 +201,109 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     result.importedRules.push(`${DOTAI_DIR_NAME}/rules/${source.slug}.md`);
   }
 
-  // 2. Collect MCP servers
+  // 2. Collect skills from tool skill directories with conflict detection
+  const skillRoots = [
+    '.claude/skills',
+    '.cursor/skills',
+    '.codex/skills',
+    '.agent/skills',
+  ];
+
+  const chosenSkillFiles = new Map<
+    string,
+    { slug: string; rel: string; content: string; sourceLabel: string }
+  >();
+
+  for (const relRoot of skillRoots) {
+    const absRoot = path.join(rootDir, ...relRoot.split('/'));
+    let skillEntries: Array<{ name: string; isDirectory(): boolean }>;
+    try {
+      skillEntries = await fs.readdir(absRoot, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+
+    for (const dirEntry of skillEntries) {
+      if (!dirEntry.isDirectory()) continue;
+      const slug = slugifyFilename(dirEntry.name);
+      const skillPath = path.join(absRoot, dirEntry.name);
+      const files = await listSkillFilesRecursive(skillPath, skillPath);
+
+      for (const file of files) {
+        if (isGeneratedByDotai(file.content)) continue;
+        const cleanContent = /\.(md|mdc)$/i.test(file.rel)
+          ? stripMarkdownBanner(file.content)
+          : file.content;
+        const key = `${slug}/${file.rel}`;
+        const incomingSource = `${relRoot}/${dirEntry.name}/${file.rel}`;
+
+        const prev = chosenSkillFiles.get(key);
+        if (!prev) {
+          chosenSkillFiles.set(key, {
+            slug,
+            rel: file.rel,
+            content: cleanContent,
+            sourceLabel: incomingSource,
+          });
+        } else if (prev.content !== cleanContent) {
+          result.skillConflicts.push(key);
+          if (options.resolveSkillConflict) {
+            const decision = await options.resolveSkillConflict({
+              slug,
+              fileRelativePath: file.rel,
+              existingSource: prev.sourceLabel,
+              incomingSource,
+            });
+            if (decision === 'use-incoming') {
+              chosenSkillFiles.set(key, {
+                slug,
+                rel: file.rel,
+                content: cleanContent,
+                sourceLabel: incomingSource,
+              });
+            }
+          }
+        }
+      }
+    }
+  }
+
+  for (const [key, item] of chosenSkillFiles.entries()) {
+    const destPath = path.join(skillsDir, item.slug, ...item.rel.split('/'));
+    const existingRaw = await readIfExists(destPath);
+    const existingNormalized = existingRaw
+      ? existingRaw.replace(/\r\n/g, '\n')
+      : null;
+
+    if (existingNormalized !== null && existingNormalized === item.content) {
+      continue;
+    }
+
+    if (existingNormalized !== null && !force) {
+      if (!result.skillConflicts.includes(key)) {
+        result.skillConflicts.push(key);
+      }
+      if (options.resolveSkillConflict) {
+        const decision = await options.resolveSkillConflict({
+          slug: item.slug,
+          fileRelativePath: item.rel,
+          existingSource: `${DOTAI_DIR_NAME}/skills/${key}`,
+          incomingSource: item.sourceLabel,
+        });
+        if (decision === 'keep-existing') {
+          continue;
+        }
+      } else {
+        continue;
+      }
+    }
+
+    await fs.mkdir(path.dirname(destPath), { recursive: true });
+    await fs.writeFile(destPath, item.content, 'utf8');
+    result.importedSkills.push(`${DOTAI_DIR_NAME}/skills/${key}`);
+  }
+
+  // 3. Collect MCP servers
   const mcpPath = path.join(dotaiDir, 'mcp.json');
   const existingMcpRaw = await readIfExists(mcpPath);
   const mergedServers: Record<string, McpServerConfig> = existingMcpRaw
