@@ -6,9 +6,12 @@ import type {
 } from '../types.js';
 import { antigravityAdapter } from './antigravity.js';
 import { claudeAdapter } from './claude.js';
+import { clineAdapter } from './cline.js';
 import { codexAdapter } from './codex.js';
 import { copilotAdapter } from './copilot.js';
 import { cursorAdapter } from './cursor.js';
+import { windsurfAdapter } from './windsurf.js';
+import { zedAdapter } from './zed.js';
 
 export const ADAPTERS: Record<TargetName, TargetAdapter> = {
   cursor: cursorAdapter,
@@ -16,6 +19,16 @@ export const ADAPTERS: Record<TargetName, TargetAdapter> = {
   copilot: copilotAdapter,
   codex: codexAdapter,
   antigravity: antigravityAdapter,
+  windsurf: windsurfAdapter,
+  cline: clineAdapter,
+  zed: zedAdapter,
+};
+
+export const MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
+  cursor: '.cursor/rules',
+  antigravity: '.agent/rules',
+  windsurf: '.windsurf/rules',
+  cline: '.clinerules',
 };
 
 export function generateFilesForTargets(

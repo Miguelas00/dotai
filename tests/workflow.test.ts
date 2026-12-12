@@ -36,10 +36,10 @@ describe('dotai end-to-end workflows', () => {
     expect(dryRes.outOfSync).toBe(true);
     expect(dryRes.files.every((f) => f.status === 'created')).toBe(true);
 
-    // Real sync writes all rule files (MCP example is disabled by default)
+    // Real sync writes all rule files for all 8 targets (MCP example is disabled by default)
     const syncRes = await runSync({ rootDir: dir });
     expect(syncRes.outOfSync).toBe(true);
-    expect(syncRes.files.length).toBe(5);
+    expect(syncRes.files.length).toBe(8);
 
     // Check mode now passes cleanly
     const checkRes = await runSync({ rootDir: dir, check: true });
@@ -78,11 +78,44 @@ describe('dotai end-to-end workflows', () => {
     expect(importRes.importedRules).toContain('.dotai/rules/claude.md');
     expect(importRes.importedServers).toContain('github');
 
-    // Syncing afterwards generates all 5 targets including MCP files
+    // Syncing afterwards generates all 8 targets including MCP files
     const syncRes = await runSync({ rootDir: dir });
     const paths = syncRes.files.map((f) => f.file.relativePath);
     expect(paths).toContain('.vscode/mcp.json');
     expect(paths).toContain('.codex/config.toml');
     expect(paths).toContain('.agent/rules/claude.md');
+    expect(paths).toContain('.zed/settings.json');
+  });
+
+  it('removes orphaned dotai-generated rule files with --clean while preserving manual files', async () => {
+    const dir = await makeTempDir();
+    await runInit({ rootDir: dir });
+    await runSync({ rootDir: dir, targets: ['cursor', 'antigravity'] });
+
+    // Create a hand-written manual rule without dotai banner
+    const manualPath = path.join(dir, '.cursor', 'rules', 'manual.mdc');
+    await fs.writeFile(manualPath, '# Hand-written rule\nKeep me.\n', 'utf8');
+
+    // Remove the source rule from .dotai/rules/
+    await fs.unlink(path.join(dir, '.dotai', 'rules', 'general.md'));
+
+    // Sync with clean should delete generated orphans but keep manual.mdc
+    const cleanRes = await runSync({
+      rootDir: dir,
+      targets: ['cursor', 'antigravity'],
+      clean: true,
+    });
+
+    const deletedPaths = cleanRes.files
+      .filter((f) => f.status === 'deleted')
+      .map((f) => f.file.relativePath);
+    expect(deletedPaths).toEqual([
+      '.cursor/rules/general.mdc',
+      '.agent/rules/general.md',
+    ]);
+
+    // Manual file must still exist
+    const manualContent = await fs.readFile(manualPath, 'utf8');
+    expect(manualContent).toContain('Keep me.');
   });
 });

@@ -4,6 +4,8 @@ import pc from 'picocolors';
 import { runImport } from './commands/import.js';
 import { runInit } from './commands/init.js';
 import { runSync } from './commands/sync.js';
+import { startWatch } from './commands/watch.js';
+import { compactDiffLines, computeLineDiff } from './core/diff.js';
 import {
   SUPPORTED_TARGETS,
   TargetNameSchema,
@@ -39,11 +41,13 @@ program
   .description(
     'Single source of truth to sync AI coding rules and MCP configs across tools.',
   )
-  .version('0.1.0');
+  .version('0.2.0');
 
 program
   .command('init')
-  .description('Initialize a .dotai/ directory with starter config, rules, and MCP file')
+  .description(
+    'Initialize a .dotai/ directory with starter config, rules, and MCP file',
+  )
   .option('-f, --force', 'Overwrite existing files in .dotai/', false)
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
   .action(async (opts: { force: boolean; dir: string }) => {
@@ -58,13 +62,17 @@ program
 
     console.log('');
     console.log(
-      pc.cyan('Next: edit files in .dotai/ and run `dotai sync` to generate tool configs.'),
+      pc.cyan(
+        'Next: edit files in .dotai/ and run `dotai sync` to generate tool configs.',
+      ),
     );
   });
 
 program
   .command('sync')
-  .description('Generate and update tool-specific rules and MCP configs from .dotai/')
+  .description(
+    'Generate and update tool-specific rules and MCP configs from .dotai/',
+  )
   .option(
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
@@ -75,12 +83,18 @@ program
     'Verify all target files are up to date (exits with code 1 if out of sync)',
     false,
   )
+  .option(
+    '--clean',
+    'Remove orphaned dotai-generated rule files that no longer exist in .dotai/',
+    false,
+  )
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
   .action(
     async (opts: {
       target?: string;
       dryRun: boolean;
       check: boolean;
+      clean: boolean;
       dir: string;
     }) => {
       const targets = parseTargetsOption(opts.target);
@@ -89,11 +103,14 @@ program
         targets,
         dryRun: opts.dryRun,
         check: opts.check,
+        clean: opts.clean,
       });
 
       if (result.files.length === 0) {
         console.log(
-          pc.yellow('No files to generate. Add rules in .dotai/rules/ or enable servers in .dotai/mcp.json.'),
+          pc.yellow(
+            'No files to generate. Add rules in .dotai/rules/ or enable servers in .dotai/mcp.json.',
+          ),
         );
         return;
       }
@@ -104,7 +121,9 @@ program
             ? pc.green('+ create ')
             : item.status === 'updated'
               ? pc.yellow('~ update ')
-              : pc.dim('= synced ');
+              : item.status === 'deleted'
+                ? pc.red('- delete ')
+                : pc.dim('= synced ');
         const targetLabel = pc.dim(`[${item.file.target}]`);
         console.log(`${tag} ${item.file.relativePath} ${targetLabel}`);
       }
@@ -125,11 +144,69 @@ program
           (f) => f.status !== 'unchanged',
         ).length;
         console.log(
-          `\n${pc.green('Done:')} ${changedCount} file(s) written, ${result.files.length - changedCount} unchanged.`,
+          `\n${pc.green('Done:')} ${changedCount} file(s) changed, ${result.files.length - changedCount} unchanged.`,
         );
       }
     },
   );
+
+program
+  .command('diff')
+  .description('Show line-by-line diff of pending changes without writing files')
+  .option(
+    '-t, --target <targets>',
+    `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
+  )
+  .option(
+    '--clean',
+    'Include orphaned dotai-generated files that would be removed',
+    false,
+  )
+  .option('-d, --dir <path>', 'Project root directory', process.cwd())
+  .action(async (opts: { target?: string; clean: boolean; dir: string }) => {
+    const targets = parseTargetsOption(opts.target);
+    const result = await runSync({
+      rootDir: opts.dir,
+      targets,
+      dryRun: true,
+      clean: opts.clean,
+    });
+
+    const changed = result.files.filter((f) => f.status !== 'unchanged');
+    if (changed.length === 0) {
+      console.log(pc.green('No differences. All target files are in sync.'));
+      return;
+    }
+
+    for (const item of changed) {
+      const statusColor =
+        item.status === 'created'
+          ? pc.green
+          : item.status === 'deleted'
+            ? pc.red
+            : pc.yellow;
+      console.log(
+        `\n${pc.bold(pc.cyan(item.file.relativePath))} ${statusColor(`(${item.status})`)}`,
+      );
+      const rawDiff = computeLineDiff(
+        item.previousContent ?? '',
+        item.file.content,
+      );
+      const compacted = compactDiffLines(rawDiff, 2);
+
+      for (const line of compacted) {
+        if (line.type === 'ellipsis') {
+          console.log(pc.dim('  ...'));
+        } else if (line.type === 'add') {
+          console.log(pc.green(`+ ${line.text}`));
+        } else if (line.type === 'remove') {
+          console.log(pc.red(`- ${line.text}`));
+        } else {
+          console.log(pc.dim(`  ${line.text}`));
+        }
+      }
+    }
+  });
 
 program
   .command('status')
@@ -138,13 +215,15 @@ program
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
   )
+  .option('--clean', 'Include orphaned dotai-generated rule files', false)
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
-  .action(async (opts: { target?: string; dir: string }) => {
+  .action(async (opts: { target?: string; clean: boolean; dir: string }) => {
     const targets = parseTargetsOption(opts.target);
     const result = await runSync({
       rootDir: opts.dir,
       targets,
       dryRun: true,
+      clean: opts.clean,
     });
 
     if (result.files.length === 0) {
@@ -158,22 +237,84 @@ program
           ? pc.red('missing ')
           : item.status === 'updated'
             ? pc.yellow('outdated')
-            : pc.green('synced  ');
+            : item.status === 'deleted'
+              ? pc.red('orphan  ')
+              : pc.green('synced  ');
       console.log(
         `${badge}  ${item.file.relativePath} ${pc.dim(`(${item.file.target})`)}`,
       );
     }
 
     if (result.outOfSync) {
-      console.log(`\n${pc.yellow('Run `dotai sync` to bring all files up to date.')}`);
+      console.log(
+        `\n${pc.yellow('Run `dotai sync` to bring all files up to date.')}`,
+      );
     } else {
       console.log(`\n${pc.green('Everything is in sync.')}`);
     }
   });
 
 program
+  .command('watch')
+  .description('Watch .dotai/ for changes and automatically re-sync target files')
+  .option(
+    '-t, --target <targets>',
+    `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
+  )
+  .option(
+    '--clean',
+    'Remove orphaned dotai-generated rule files automatically',
+    false,
+  )
+  .option('-d, --dir <path>', 'Project root directory', process.cwd())
+  .action((opts: { target?: string; clean: boolean; dir: string }) => {
+    const targets = parseTargetsOption(opts.target);
+    console.log(
+      pc.cyan('Watching .dotai/ for changes... Press Ctrl+C to stop.\n'),
+    );
+
+    const handle = startWatch({
+      rootDir: opts.dir,
+      targets,
+      clean: opts.clean,
+      onSync(result) {
+        const time = new Date().toLocaleTimeString();
+        const changed = result.files.filter((f) => f.status !== 'unchanged');
+        if (changed.length === 0) {
+          console.log(pc.dim(`[${time}] Everything already in sync.`));
+          return;
+        }
+        console.log(
+          `${pc.dim(`[${time}]`)} ${pc.green(`Synced ${changed.length} file(s):`)}`,
+        );
+        for (const item of changed) {
+          const sym =
+            item.status === 'created'
+              ? pc.green('+')
+              : item.status === 'deleted'
+                ? pc.red('-')
+                : pc.yellow('~');
+          console.log(`  ${sym} ${item.file.relativePath}`);
+        }
+      },
+      onError(err) {
+        const message = err instanceof Error ? err.message : String(err);
+        console.error(`${pc.red('Sync error:')} ${message}`);
+      },
+    });
+
+    process.on('SIGINT', () => {
+      handle.close();
+      console.log(`\n${pc.dim('Stopped watching.')}`);
+      process.exit(0);
+    });
+  });
+
+program
   .command('import')
-  .description('Import existing rules and MCP configs from this repository into .dotai/')
+  .description(
+    'Import existing rules and MCP configs from this repository into .dotai/',
+  )
   .option('-f, --force', 'Overwrite existing files/servers in .dotai/', false)
   .option('-d, --dir <path>', 'Project root directory', process.cwd())
   .action(async (opts: { force: boolean; dir: string }) => {

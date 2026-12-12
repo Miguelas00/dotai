@@ -6,6 +6,9 @@ export const SUPPORTED_TARGETS = [
   'copilot',
   'codex',
   'antigravity',
+  'windsurf',
+  'cline',
+  'zed',
 ] as const;
 
 export type TargetName = (typeof SUPPORTED_TARGETS)[number];

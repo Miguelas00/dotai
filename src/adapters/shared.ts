@@ -142,3 +142,31 @@ export function renderCodexMcpToml(mcp: McpConfig): string {
 
   return `${lines.join('\n')}\n`;
 }
+
+export function renderZedSettingsJson(mcp: McpConfig): string {
+  const active = getActiveServers(mcp);
+  const context_servers: Record<string, Record<string, unknown>> = {};
+
+  for (const [name, server] of active) {
+    if (isHttpMcpServer(server)) {
+      const entry: Record<string, unknown> = {
+        url: server.url,
+      };
+      if (server.headers && Object.keys(server.headers).length > 0) {
+        entry.headers = server.headers;
+      }
+      context_servers[name] = entry;
+    } else {
+      const commandObj: Record<string, unknown> = {
+        path: server.command,
+        args: server.args,
+      };
+      if (server.env && Object.keys(server.env).length > 0) {
+        commandObj.env = server.env;
+      }
+      context_servers[name] = { command: commandObj };
+    }
+  }
+
+  return `${JSON.stringify({ context_servers }, null, 2)}\n`;
+}

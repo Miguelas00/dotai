@@ -1,0 +1,42 @@
+import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
+import {
+  GENERATED_MD_BANNER,
+  getActiveServers,
+  renderStandardMcpJson,
+} from './shared.js';
+
+export const clineAdapter: TargetAdapter = {
+  name: 'cline',
+  label: 'Cline / Roo Code',
+  generate(bundle: SourceBundle): GeneratedFile[] {
+    const files: GeneratedFile[] = [];
+
+    for (const rule of bundle.rules) {
+      const lines = [GENERATED_MD_BANNER, '', `# ${rule.description}`];
+      if (rule.globs.length > 0) {
+        lines.push(`_Applies to: ${rule.globs.map((g) => `\`${g}\``).join(', ')}_`);
+      }
+      if (rule.content) {
+        lines.push('', rule.content);
+      }
+
+      files.push({
+        relativePath: `.clinerules/${rule.slug}.md`,
+        content: `${lines.join('\n')}\n`,
+        target: 'cline',
+        kind: 'rule',
+      });
+    }
+
+    if (getActiveServers(bundle.mcp).length > 0) {
+      files.push({
+        relativePath: '.cline/mcp.json',
+        content: renderStandardMcpJson(bundle.mcp),
+        target: 'cline',
+        kind: 'mcp',
+      });
+    }
+
+    return files;
+  },
+};

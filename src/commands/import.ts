@@ -101,6 +101,8 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const multiDirs = [
     path.join(rootDir, '.cursor', 'rules'),
     path.join(rootDir, '.agent', 'rules'),
+    path.join(rootDir, '.windsurf', 'rules'),
+    path.join(rootDir, '.clinerules'),
   ];
   for (const dir of multiDirs) {
     try {
@@ -122,6 +124,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     { rel: '.cursorrules', slug: 'cursorrules', desc: 'Imported from .cursorrules' },
     { rel: 'CLAUDE.md', slug: 'claude', desc: 'Imported from CLAUDE.md' },
     { rel: 'AGENTS.md', slug: 'agents', desc: 'Imported from AGENTS.md' },
+    { rel: '.rules', slug: 'zed', desc: 'Imported from .rules' },
     {
       rel: '.github/copilot-instructions.md',
       slug: 'copilot',
@@ -168,6 +171,8 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     '.mcp.json',
     '.vscode/mcp.json',
     '.agent/mcp.json',
+    '.windsurf/mcp.json',
+    '.cline/mcp.json',
   ];
 
   for (const rel of mcpSources) {

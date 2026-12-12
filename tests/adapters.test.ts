@@ -6,7 +6,16 @@ const mockBundle: SourceBundle = {
   rootDir: '/repo',
   dotaiDir: '/repo/.dotai',
   config: {
-    targets: ['cursor', 'claude', 'copilot', 'codex', 'antigravity'],
+    targets: [
+      'cursor',
+      'claude',
+      'copilot',
+      'codex',
+      'antigravity',
+      'windsurf',
+      'cline',
+      'zed',
+    ],
     rulesDir: 'rules',
     mcpFile: 'mcp.json',
   },
@@ -41,7 +50,7 @@ const mockBundle: SourceBundle = {
 };
 
 describe('target adapters', () => {
-  it('generates rules and MCP configs for all 5 targets', () => {
+  it('generates rules and MCP configs for all 8 targets', () => {
     const files = generateFilesForTargets(mockBundle);
     const paths = files.map((f) => f.relativePath);
 
@@ -56,7 +65,22 @@ describe('target adapters', () => {
       '.codex/config.toml',
       '.agent/rules/general.md',
       '.agent/mcp.json',
+      '.windsurf/rules/general.md',
+      '.windsurf/mcp.json',
+      '.clinerules/general.md',
+      '.cline/mcp.json',
+      '.rules',
+      '.zed/settings.json',
     ]);
+  });
+
+  it('formats Zed context_servers properly', () => {
+    const files = generateFilesForTargets(mockBundle, ['zed']);
+    const zedSettings = files.find((f) => f.relativePath === '.zed/settings.json');
+    expect(zedSettings).toBeDefined();
+    const parsed = JSON.parse(zedSettings!.content);
+    expect(parsed.context_servers.filesystem.command.path).toBe('npx');
+    expect(parsed.context_servers.remote.url).toBe('https://mcp.example.com/sse');
   });
 
   it('excludes disabled MCP servers from all generated MCP files', () => {

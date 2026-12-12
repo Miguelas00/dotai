@@ -1,7 +1,16 @@
 export * from './types.js';
 export { parseRuleMarkdown, formatFrontmatter } from './core/frontmatter.js';
 export { loadSourceBundle, DOTAI_DIR_NAME } from './core/loader.js';
-export { ADAPTERS, generateFilesForTargets } from './adapters/index.js';
+export {
+  computeLineDiff,
+  compactDiffLines,
+  type DiffLine,
+} from './core/diff.js';
+export {
+  ADAPTERS,
+  MULTI_RULE_DIRS,
+  generateFilesForTargets,
+} from './adapters/index.js';
 export { runInit, type InitOptions, type InitResult } from './commands/init.js';
 export {
   runSync,
@@ -15,3 +24,8 @@ export {
   type ImportOptions,
   type ImportResult,
 } from './commands/import.js';
+export {
+  startWatch,
+  type WatchOptions,
+  type WatchHandle,
+} from './commands/watch.js';
