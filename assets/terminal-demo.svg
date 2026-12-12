@@ -1,0 +1,161 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="445" viewBox="0 0 1200 445" role="img" aria-label="dotai real CLI demo: sync, interactive conflict resolution, and context audit">
+  <defs>
+    <linearGradient id="termBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0d1021"/>
+      <stop offset="1" stop-color="#070a15"/>
+    </linearGradient>
+    <linearGradient id="termEdge" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7F00FF"/>
+      <stop offset="0.5" stop-color="#3A7BD5"/>
+      <stop offset="1" stop-color="#00D2FF"/>
+    </linearGradient>
+    <clipPath id="termClip">
+      <rect x="2" y="2" width="1196" height="441" rx="18"/>
+    </clipPath>
+  </defs>
+
+  <style>
+    .tab  { font: 600 12px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; }
+    .cmd  { font: 600 15.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; }
+    .out  { font: 400 14.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #e2e8f0; }
+    .outb { font: 700 14.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #ffffff; }
+    .dim  { font: 400 14.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #64748b; }
+    .sm   { font: 400 13.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #cbd5e1; }
+  </style>
+
+  <!-- Terminal Window Frame -->
+  <rect x="2" y="2" width="1196" height="441" rx="18" fill="url(#termBg)" stroke="url(#termEdge)" stroke-width="2"/>
+
+  <g clip-path="url(#termClip)">
+    <!-- Title Bar -->
+    <rect x="2" y="2" width="1196" height="44" fill="#121830"/>
+    <line x1="2" y1="46" x2="1198" y2="46" stroke="#222d52" stroke-width="1"/>
+
+    <!-- Window Dots -->
+    <circle cx="26" cy="24" r="6" fill="#ff5f56"/>
+    <circle cx="46" cy="24" r="6" fill="#ffbd2e"/>
+    <circle cx="66" cy="24" r="6" fill="#27c93f"/>
+
+    <text x="92" y="29" class="tab" fill="#94a3b8">dotai — live CLI output</text>
+
+    <!-- 3 Scene Tabs in Titlebar -->
+    <!-- Tab 1: 01 · sync -->
+    <g>
+      <rect x="752" y="10" width="132" height="28" rx="8" fill="#1b264d" stroke="#38bdf8" stroke-width="1.2">
+        <animate attributeName="fill" values="#1b264d;#0d1328;#0d1328;#1b264d" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+        <animate attributeName="stroke" values="#38bdf8;#243158;#243158;#38bdf8" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+      </rect>
+      <text x="818" y="28" class="tab" fill="#7dd3fc" text-anchor="middle">
+        01 · sync
+        <animate attributeName="fill" values="#7dd3fc;#64748b;#64748b;#7dd3fc" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+      </text>
+    </g>
+
+    <!-- Tab 2: 02 · conflict -->
+    <g>
+      <rect x="896" y="10" width="142" height="28" rx="8" fill="#0d1328" stroke="#243158" stroke-width="1.2">
+        <animate attributeName="fill" values="#0d1328;#2b2112;#0d1328;#0d1328" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+        <animate attributeName="stroke" values="#243158;#f59e0b;#243158;#243158" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+      </rect>
+      <text x="967" y="28" class="tab" fill="#64748b" text-anchor="middle">
+        02 · conflict
+        <animate attributeName="fill" values="#64748b;#fcd34d;#64748b;#64748b" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+      </text>
+    </g>
+
+    <!-- Tab 3: 03 · audit -->
+    <g>
+      <rect x="1050" y="10" width="130" height="28" rx="8" fill="#0d1328" stroke="#243158" stroke-width="1.2">
+        <animate attributeName="fill" values="#0d1328;#0d1328;#1e1b4b;#0d1328" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+        <animate attributeName="stroke" values="#243158;#243158;#a78bfa;#243158" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+      </rect>
+      <text x="1115" y="28" class="tab" fill="#64748b" text-anchor="middle">
+        03 · audit
+        <animate attributeName="fill" values="#64748b;#64748b;#c4b5fd;#64748b" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+      </text>
+    </g>
+
+    <!-- Animated Cycle Progress Bar -->
+    <rect x="2" y="45" width="0" height="2.5" fill="url(#termEdge)">
+      <animate attributeName="width" from="0" to="1196" dur="15s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+
+  <!-- ==================== SCENE 1: dotai sync ==================== -->
+  <g id="scene-sync" opacity="1">
+    <animate attributeName="opacity" values="1;0;0;1" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+
+    <text x="32" y="84" class="cmd"><tspan fill="#38bdf8">$</tspan> <tspan fill="#f8fafc">npx @miguelass/dotai sync</tspan></text>
+
+    <text x="32" y="122" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">.cursor/rules/typescript.mdc </tspan><tspan fill="#64748b">[cursor]</tspan></text>
+    <text x="32" y="148" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">CLAUDE.md </tspan><tspan fill="#64748b">[claude]</tspan></text>
+    <text x="32" y="174" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">.claude/skills/code-review/SKILL.md </tspan><tspan fill="#64748b">[claude]</tspan></text>
+    <text x="32" y="200" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">GEMINI.md </tspan><tspan fill="#64748b">[gemini]</tspan></text>
+    <text x="32" y="226" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">.gemini/skills/code-review/SKILL.md </tspan><tspan fill="#64748b">[gemini]</tspan></text>
+    <text x="32" y="252" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">.github/copilot-instructions.md </tspan><tspan fill="#64748b">[copilot]</tspan></text>
+    <text x="32" y="278" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">AGENTS.md </tspan><tspan fill="#64748b">[codex]</tspan></text>
+    <text x="32" y="304" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">.agent/rules/typescript.md </tspan><tspan fill="#64748b">[antigravity]</tspan></text>
+    <text x="32" y="330" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#e2e8f0">.zed/settings.json </tspan><tspan fill="#64748b">[zed]</tspan></text>
+
+    <text x="32" y="376" class="out"><tspan fill="#4ade80" font-weight="700">Done:</tspan><tspan fill="#e2e8f0"> 9 file(s) changed, 0 unchanged.</tspan></text>
+    <text x="32" y="408" class="dim">Single .dotai/ source → 9 tools synchronized deterministically</text>
+  </g>
+
+  <!-- ==================== SCENE 2: interactive conflict ==================== -->
+  <g id="scene-conflict" opacity="0">
+    <animate attributeName="opacity" values="0;1;0;0" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+
+    <text x="32" y="84" class="cmd"><tspan fill="#38bdf8">$</tspan> <tspan fill="#f8fafc">npx @miguelass/dotai sync</tspan></text>
+
+    <text x="32" y="122" class="out">
+      <tspan fill="#fbbf24" font-weight="700">⚠ Conflict:</tspan>
+      <tspan fill="#f8fafc" font-weight="700"> .claude/skills/deploy/SKILL.md</tspan>
+      <tspan fill="#64748b"> [claude]</tspan>
+      <tspan fill="#cbd5e1"> already exists and was not generated by dotai.</tspan>
+    </text>
+
+    <text x="50" y="158" class="out"><tspan fill="#94a3b8" font-weight="700">[o]</tspan><tspan fill="#cbd5e1"> Overwrite with .dotai/ version</tspan></text>
+    <text x="50" y="184" class="out"><tspan fill="#94a3b8" font-weight="700">[k]</tspan><tspan fill="#cbd5e1"> Keep existing (skip)</tspan></text>
+    <rect x="42" y="193" width="540" height="24" rx="6" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
+    <text x="50" y="210" class="out"><tspan fill="#c4b5fd" font-weight="700">[i]</tspan><tspan fill="#f5f3ff"> Import existing into .dotai/skills/deploy/SKILL.md</tspan></text>
+    <text x="50" y="236" class="out"><tspan fill="#94a3b8" font-weight="700">[a]</tspan><tspan fill="#cbd5e1"> Overwrite all remaining</tspan></text>
+    <text x="50" y="262" class="out"><tspan fill="#94a3b8" font-weight="700">[s]</tspan><tspan fill="#cbd5e1"> Skip all remaining</tspan></text>
+
+    <text x="32" y="302" class="out">
+      <tspan fill="#38bdf8">Choose action (o/k/i/a/s) [k]: </tspan>
+      <tspan fill="#4ade80" font-weight="700">i</tspan>
+      <tspan fill="#00D2FF"> ▋<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.5;.5;1" dur="1s" repeatCount="indefinite"/></tspan>
+    </text>
+
+    <text x="32" y="340" class="out" xml:space="preserve"><tspan fill="#38bdf8">&lt; import  </tspan> <tspan fill="#e2e8f0">.claude/skills/deploy/SKILL.md </tspan><tspan fill="#64748b">[claude]</tspan></text>
+    <text x="32" y="366" class="dim" xml:space="preserve">= synced   CLAUDE.md [claude]</text>
+    <text x="32" y="402" class="out"><tspan fill="#4ade80" font-weight="700">Done:</tspan><tspan fill="#e2e8f0"> 1 file(s) changed, 8 unchanged.</tspan></text>
+  </g>
+
+  <!-- ==================== SCENE 3: dotai audit ==================== -->
+  <g id="scene-audit" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;0" keyTimes="0;0.333;0.666;1" calcMode="discrete" dur="15s" repeatCount="indefinite"/>
+
+    <text x="32" y="84" class="cmd"><tspan fill="#38bdf8">$</tspan> <tspan fill="#f8fafc">npx @miguelass/dotai audit</tspan></text>
+
+    <text x="32" y="116" class="outb">Context Budget by Target</text>
+
+    <text x="32" y="146" class="dim" xml:space="preserve">Target       Files  Lines  Bytes  Est. Tokens</text>
+    <text x="32" y="165" class="dim" xml:space="preserve">-----------  -----  -----  -----  -----------</text>
+    <text x="32" y="185" class="sm" xml:space="preserve"><tspan fill="#38bdf8">cursor     </tspan>      2     48  1,420         ~355</text>
+    <text x="32" y="205" class="sm" xml:space="preserve"><tspan fill="#38bdf8">claude     </tspan>      2     46  1,380         ~345</text>
+    <text x="32" y="225" class="sm" xml:space="preserve"><tspan fill="#38bdf8">gemini     </tspan>      2     46  1,380         ~345</text>
+    <text x="32" y="245" class="sm" xml:space="preserve"><tspan fill="#38bdf8">codex      </tspan>      2     46  1,380         ~345</text>
+    <text x="32" y="265" class="sm" xml:space="preserve"><tspan fill="#38bdf8">antigravity</tspan>      2     48  1,405         ~352</text>
+
+    <text x="32" y="298" class="outb">Findings</text>
+
+    <text x="48" y="324" class="sm" xml:space="preserve"><tspan fill="#fbbf24" font-weight="700">warn </tspan>  <tspan fill="#64748b">always-apply-tax</tspan>  <tspan fill="#f8fafc" font-weight="700">.dotai/rules/</tspan></text>
+    <text x="108" y="344" class="sm" fill="#cbd5e1">All 3 rules set alwaysApply: true without globs. Scope with globs or set alwaysApply: false.</text>
+
+    <text x="48" y="370" class="sm" xml:space="preserve"><tspan fill="#38bdf8" font-weight="700">info </tspan>  <tspan fill="#64748b">over-emphasis</tspan>  <tspan fill="#f8fafc" font-weight="700">.dotai/rules/general.md</tspan></text>
+    <text x="108" y="390" class="sm" fill="#cbd5e1">Contains emphatic phrasing ("CRITICAL:"). Consider concise, direct wording.</text>
+
+    <text x="32" y="422" class="out"><tspan fill="#fbbf24" font-weight="700">Summary: 0 error(s), 1 warning(s), 1 info(s)</tspan></text>
+  </g>
+</svg>
