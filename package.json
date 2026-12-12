@@ -4,7 +4,7 @@
   "description": "Single source of truth to sync AI coding rules and MCP server configs across Cursor, Claude Code, GitHub Copilot, Codex, Antigravity, Windsurf, Cline, and Zed.",
   "type": "module",
   "bin": {
-    "dotai": "./dist/cli.js"
+    "dotai": "dist/cli.js"
   },
   "exports": {
     ".": {
@@ -47,7 +47,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/Miguelas00/dotai.git"
+    "url": "git+https://github.com/Miguelas00/dotai.git"
   },
   "dependencies": {
     "commander": "^13.1.0",
