@@ -17,6 +17,19 @@ Stop copy-pasting instructions, skills, and MCP configurations across `CLAUDE.md
   <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="dotai architecture: one .dotai folder synced to 9 AI tools with conflict protection and context audit" width="100%">
 </p>
 
+## How it works in 3 steps
+
+1. **Create or import `.dotai/`** at the root of your project:
+   ```bash
+   npx @miguelass/dotai init      # new project (or `import` if you already have rules/MCPs)
+   ```
+2. **Edit once** inside `.dotai/rules/`, `.dotai/skills/`, and `.dotai/mcp.json`.
+3. **Sync and audit** all your AI tools from the terminal:
+   ```bash
+   npx @miguelass/dotai sync      # generates the exact config files for each tool
+   npx @miguelass/dotai audit     # measures token footprint and catches bloated or broken rules
+   ```
+
 ## Live Demo: `dotai sync`
 
 <p align="center">

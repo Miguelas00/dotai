@@ -17,6 +17,19 @@ Deja de copiar y pegar instrucciones, skills y configuraciones MCP entre `CLAUDE
   <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con protección de conflictos y auditoría de contexto" width="100%">
 </p>
 
+## Cómo funciona en 3 pasos
+
+1. **Crea o importa `.dotai/`** en la raíz de tu proyecto:
+   ```bash
+   npx @miguelass/dotai init      # proyecto nuevo (o `import` si ya tienes reglas/MCPs)
+   ```
+2. **Edita una sola vez** tus reglas (`.dotai/rules/`), skills (`.dotai/skills/`) y servidores MCP (`.dotai/mcp.json`).
+3. **Sincroniza y audita** todas tus herramientas desde la terminal:
+   ```bash
+   npx @miguelass/dotai sync      # genera los archivos exactos para cada herramienta
+   npx @miguelass/dotai audit     # mide tokens y detecta reglas rotas o demasiado largas
+   ```
+
 ## Demostración real: `dotai sync`
 
 <p align="center">
