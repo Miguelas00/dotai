@@ -131,7 +131,7 @@ Example MCP config (`.dotai/mcp.json`):
 }
 ```
 
-### 3. Sync, Diff, and Watch
+### 3. Sync, Diff, Watch, and Audit
 
 ```bash
 # Generate / update all configured targets (prompts on conflicts)
@@ -140,12 +140,52 @@ npx @miguelass/dotai sync
 # Preview exact line-by-line changes first
 npx @miguelass/dotai diff
 
+# Audit context budgets, platform limits, and rule hygiene
+npx @miguelass/dotai audit
+
 # Remove orphaned dotai-generated rule/skill files safely (preserves manual files)
 npx @miguelass/dotai sync --clean
 
 # Auto-sync on every save inside .dotai/
 npx @miguelass/dotai watch
 ```
+
+## Context Budget Audit
+
+Run `dotai audit` to measure the size and estimated token footprint of your generated target configs and catch common issues before they degrade agent performance:
+
+- **Codex 32 KiB limit (`error`)**: flags `AGENTS.md` when it exceeds Codex's 32 KiB (`32,768` bytes) `project_doc_max_bytes` default.
+- **Target line limit (`warn`)**: flags combined rule files (`CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) exceeding 200 lines.
+- **Skill line limit (`warn`)**: flags source `SKILL.md` files exceeding 500 lines.
+- **Skill frontmatter & empty rules (`warn`)**: flags `SKILL.md` files missing `name` or `description` YAML frontmatter, as well as empty rule files.
+- **`alwaysApply` context tax (`warn`)**: flags projects with 3 or more rules that all set `alwaysApply: true` without `globs` scoping.
+- **Over-emphasis hints (`info`)**: notes shouting phrases (`CRITICAL:`, `IMPORTANT:`, `YOU MUST`, `MUST ALWAYS`, `NEVER EVER`) in prose while ignoring code blocks, inline code, acronyms, and environment variables.
+
+```text
+$ npx @miguelass/dotai audit
+Context Budget by Target
+
+Target       Files  Lines  Bytes  Est. Tokens
+-----------  -----  -----  -----  -----------
+cursor           2     48  1,420         ~355
+claude           2     46  1,380         ~345
+copilot          1     24    710         ~178
+codex            2     46  1,380         ~345
+antigravity      2     48  1,405         ~352
+windsurf         1     25    720         ~180
+cline            1     25    720         ~180
+zed              1     24    710         ~178
+
+Findings
+  warn   always-apply-tax  .dotai/rules/
+         All 3 rules set alwaysApply: true without globs, injecting every rule into every prompt. Scope file-specific rules with globs or set alwaysApply: false.
+  info   over-emphasis  .dotai/rules/general.md
+         Contains emphatic phrasing ("CRITICAL:"). Consider concise, direct wording.
+
+Summary: 0 error(s), 1 warning(s), 1 info(s)
+```
+
+Use `--target <targets>` to check specific targets, `--json` for machine-readable output, or `--strict` in CI to exit with code `1` on warnings as well as errors (`info` hints never fail `--strict`).
 
 ## CLI Commands
 
@@ -156,6 +196,7 @@ npx @miguelass/dotai watch
 | `dotai sync [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...]` | Generate or update target files |
 | `dotai diff [--target ...] [--clean]` | Show line-by-line diff of pending changes |
 | `dotai status [--target ...] [--clean]` | Check which target files are `synced`, `outdated`, `missing`, `conflict`, or `orphan` |
+| `dotai audit [--target ...] [--strict] [--json]` | Audit context budgets, platform limits, skill frontmatter, and rule hygiene |
 | `dotai watch [--target ...] [--clean]` | Watch `.dotai/` and automatically re-sync on save |
 
 ### CI Drift Check

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { Command } from 'commander';
 import pc from 'picocolors';
+import { runAudit } from './commands/audit.js';
 import { runImport } from './commands/import.js';
 import { runInit } from './commands/init.js';
 import { runSync, type ConflictPolicy } from './commands/sync.js';
@@ -65,7 +66,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.3.0');
+  .version('0.4.0');
 
 program
   .command('init')
@@ -414,6 +415,159 @@ program
       );
     }
   });
+
+program
+  .command('audit')
+  .description(
+    'Analyze context budgets and check rules/skills against platform limits and best practices',
+  )
+  .option(
+    '-t, --target <targets>',
+    `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
+  )
+  .option(
+    '--strict',
+    'Exit with code 1 on errors or warnings (info hints do not fail --strict)',
+    false,
+  )
+  .option('--json', 'Output audit results as JSON', false)
+  .option('-d, --dir <path>', 'Project root directory', process.cwd())
+  .action(
+    async (opts: {
+      target?: string;
+      strict: boolean;
+      json: boolean;
+      dir: string;
+    }) => {
+      const targets = parseTargetsOption(opts.target);
+      const result = await runAudit({
+        rootDir: opts.dir,
+        targets,
+      });
+
+      const failed = opts.strict
+        ? result.summary.errors > 0 || result.summary.warnings > 0
+        : result.summary.errors > 0;
+
+      if (opts.json) {
+        console.log(JSON.stringify(result, null, 2));
+        if (failed) {
+          process.exitCode = 1;
+        }
+        return;
+      }
+
+      console.log(pc.bold('Context Budget by Target'));
+      console.log('');
+
+      const rows = result.budgets.map((b) => ({
+        target: b.target,
+        files: String(b.files),
+        lines: String(b.lines),
+        bytes: b.bytes.toLocaleString('en-US'),
+        tokens: `~${b.estimatedTokens.toLocaleString('en-US')}`,
+      }));
+
+      const headers = {
+        target: 'Target',
+        files: 'Files',
+        lines: 'Lines',
+        bytes: 'Bytes',
+        tokens: 'Est. Tokens',
+      };
+
+      const widths = {
+        target: Math.max(
+          headers.target.length,
+          ...rows.map((r) => r.target.length),
+        ),
+        files: Math.max(
+          headers.files.length,
+          ...rows.map((r) => r.files.length),
+        ),
+        lines: Math.max(
+          headers.lines.length,
+          ...rows.map((r) => r.lines.length),
+        ),
+        bytes: Math.max(
+          headers.bytes.length,
+          ...rows.map((r) => r.bytes.length),
+        ),
+        tokens: Math.max(
+          headers.tokens.length,
+          ...rows.map((r) => r.tokens.length),
+        ),
+      };
+
+      const headerLine = [
+        headers.target.padEnd(widths.target),
+        headers.files.padStart(widths.files),
+        headers.lines.padStart(widths.lines),
+        headers.bytes.padStart(widths.bytes),
+        headers.tokens.padStart(widths.tokens),
+      ].join('  ');
+
+      const separatorLine = [
+        '-'.repeat(widths.target),
+        '-'.repeat(widths.files),
+        '-'.repeat(widths.lines),
+        '-'.repeat(widths.bytes),
+        '-'.repeat(widths.tokens),
+      ].join('  ');
+
+      console.log(pc.dim(headerLine));
+      console.log(pc.dim(separatorLine));
+
+      for (const row of rows) {
+        const line = [
+          pc.cyan(row.target.padEnd(widths.target)),
+          row.files.padStart(widths.files),
+          row.lines.padStart(widths.lines),
+          row.bytes.padStart(widths.bytes),
+          row.tokens.padStart(widths.tokens),
+        ].join('  ');
+        console.log(line);
+      }
+
+      console.log('');
+
+      if (result.findings.length === 0) {
+        console.log(pc.green('No issues found.'));
+      } else {
+        console.log(pc.bold('Findings'));
+        for (const finding of result.findings) {
+          const badge =
+            finding.severity === 'error'
+              ? pc.red('error')
+              : finding.severity === 'warn'
+                ? pc.yellow('warn ')
+                : pc.cyan('info ');
+          const targetSuffix = finding.target
+            ? ` ${pc.dim(`[${finding.target}]`)}`
+            : '';
+          console.log(
+            `  ${badge}  ${pc.dim(finding.code)}  ${pc.bold(finding.file)}${targetSuffix}`,
+          );
+          console.log(`         ${finding.message}`);
+        }
+        console.log('');
+      }
+
+      const { errors, warnings, infos } = result.summary;
+      const summaryText = `Summary: ${errors} error(s), ${warnings} warning(s), ${infos} info(s)`;
+      if (errors > 0) {
+        console.log(pc.red(summaryText));
+      } else if (warnings > 0) {
+        console.log(pc.yellow(summaryText));
+      } else {
+        console.log(pc.green(summaryText));
+      }
+
+      if (failed) {
+        process.exitCode = 1;
+      }
+    },
+  );
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);

@@ -39,3 +39,11 @@ export {
   type WatchOptions,
   type WatchHandle,
 } from './commands/watch.js';
+export {
+  runAudit,
+  type AuditSeverity,
+  type AuditFinding,
+  type TargetBudget,
+  type AuditOptions,
+  type AuditResult,
+} from './commands/audit.js';
