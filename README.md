@@ -12,7 +12,7 @@ Stop copy-pasting instructions, skills, and MCP configurations across `CLAUDE.md
 > This repository dogfoods `dotai` itself — see [`.dotai/`](./.dotai) and the CI drift check in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo.gif" alt="dotai sync and audit terminal demo" width="800">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="dotai architecture: one .dotai folder synced to 9 AI tools with conflict protection and context audit" width="100%">
 </p>
 
 ## Supported Tools (9 Targets)
