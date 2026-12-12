@@ -1,5 +1,5 @@
 {
-  "name": "dotai",
+  "name": "@miguelass/dotai",
   "version": "0.2.0",
   "description": "Single source of truth to sync AI coding rules and MCP server configs across Cursor, Claude Code, GitHub Copilot, Codex, Antigravity, Windsurf, Cline, and Zed.",
   "type": "module",

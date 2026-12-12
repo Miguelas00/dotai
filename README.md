@@ -1,6 +1,7 @@
 # dotai
 
 [![CI](https://github.com/Miguelas00/dotai/actions/workflows/ci.yml/badge.svg)](https://github.com/Miguelas00/dotai/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/@miguelass/dotai)](https://www.npmjs.com/package/@miguelass/dotai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org/)
 
@@ -50,13 +51,13 @@ Everything is in sync.
 ### 1. Initialize `.dotai/`
 
 ```bash
-npx dotai init
+npx @miguelass/dotai init
 ```
 
 Or import existing configs (`CLAUDE.md`, `.cursorrules`, `.cursor/rules/*.mdc`, `.cursor/mcp.json`, `.vscode/mcp.json`, `.windsurf/`, `.clinerules/`, `.rules`, etc.) automatically:
 
 ```bash
-npx dotai import
+npx @miguelass/dotai import
 ```
 
 ### 2. Edit your single source of truth
@@ -107,16 +108,16 @@ Example MCP config (`.dotai/mcp.json`):
 
 ```bash
 # Generate / update all configured targets
-npx dotai sync
+npx @miguelass/dotai sync
 
 # Preview exact line-by-line changes first
-npx dotai diff
+npx @miguelass/dotai diff
 
 # Remove orphaned dotai-generated rule files safely (preserves hand-written files)
-npx dotai sync --clean
+npx @miguelass/dotai sync --clean
 
 # Auto-sync on every save inside .dotai/
-npx dotai watch
+npx @miguelass/dotai watch
 ```
 
 ## CLI Commands
@@ -135,7 +136,7 @@ npx dotai watch
 Add `--check` to your CI workflow so generated tool configs never drift out of sync with `.dotai/`:
 
 ```bash
-npx dotai sync --check --clean
+npx @miguelass/dotai sync --check --clean
 ```
 
 Exits with code `1` if any target file is missing, outdated, or orphaned.
