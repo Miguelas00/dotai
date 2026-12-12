@@ -9,6 +9,7 @@ const mockBundle: SourceBundle = {
     targets: [
       'cursor',
       'claude',
+      'gemini',
       'copilot',
       'codex',
       'antigravity',
@@ -52,7 +53,7 @@ const mockBundle: SourceBundle = {
 };
 
 describe('target adapters', () => {
-  it('generates rules and MCP configs for all 8 targets', () => {
+  it('generates rules and MCP configs for all 9 targets', () => {
     const files = generateFilesForTargets(mockBundle);
     const paths = files.map((f) => f.relativePath);
 
@@ -61,6 +62,8 @@ describe('target adapters', () => {
       '.cursor/mcp.json',
       'CLAUDE.md',
       '.mcp.json',
+      'GEMINI.md',
+      '.gemini/settings.json',
       '.github/copilot-instructions.md',
       '.vscode/mcp.json',
       'AGENTS.md',
@@ -74,6 +77,17 @@ describe('target adapters', () => {
       '.rules',
       '.zed/settings.json',
     ]);
+  });
+
+  it('formats Gemini CLI MCP in .gemini/settings.json with mcpServers', () => {
+    const files = generateFilesForTargets(mockBundle, ['gemini']);
+    const geminiSettings = files.find(
+      (f) => f.relativePath === '.gemini/settings.json',
+    );
+    expect(geminiSettings).toBeDefined();
+    const parsed = JSON.parse(geminiSettings!.content);
+    expect(parsed.mcpServers.filesystem.command).toBe('npx');
+    expect(parsed.mcpServers.remote.url).toBe('https://mcp.example.com/sse');
   });
 
   it('formats Zed context_servers properly', () => {

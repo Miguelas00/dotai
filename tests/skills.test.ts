@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 describe('skills sync and conflict handling', () => {
-  it('syncs .dotai/skills/ to Cursor, Claude Code, Codex, and Antigravity keeping frontmatter on line 1', async () => {
+  it('syncs .dotai/skills/ to Cursor, Claude Code, Gemini CLI, Codex, and Antigravity keeping frontmatter on line 1', async () => {
     const dir = await makeTempDir();
     await runInit({ rootDir: dir });
 
@@ -36,7 +36,7 @@ describe('skills sync and conflict handling', () => {
 
     const res = await runSync({
       rootDir: dir,
-      targets: ['cursor', 'claude', 'codex', 'antigravity'],
+      targets: ['cursor', 'claude', 'gemini', 'codex', 'antigravity'],
     });
 
     const skillPaths = res.files
@@ -46,6 +46,7 @@ describe('skills sync and conflict handling', () => {
     expect(skillPaths).toEqual([
       '.cursor/skills/code-review/SKILL.md',
       '.claude/skills/code-review/SKILL.md',
+      '.gemini/skills/code-review/SKILL.md',
       '.codex/skills/code-review/SKILL.md',
       '.agent/skills/code-review/SKILL.md',
     ]);
@@ -56,6 +57,13 @@ describe('skills sync and conflict handling', () => {
     );
     expect(claudeSkill.startsWith('---\nname: code-review')).toBe(true);
     expect(claudeSkill).toContain(GENERATED_MD_BANNER);
+
+    const geminiSkill = await fs.readFile(
+      path.join(dir, '.gemini', 'skills', 'code-review', 'SKILL.md'),
+      'utf8',
+    );
+    expect(geminiSkill.startsWith('---\nname: code-review')).toBe(true);
+    expect(geminiSkill).toContain(GENERATED_MD_BANNER);
   });
 
   it('detects unmanaged skill conflicts and resolves them via prompt callback (keep / import / overwrite)', async () => {

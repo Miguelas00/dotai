@@ -134,7 +134,7 @@ describe('dotai audit', () => {
     expect(result.summary.errors).toBe(1);
   });
 
-  it('triggers target-line-limit (warn) when combined rules exceed 200 lines in CLAUDE.md and AGENTS.md', async () => {
+  it('triggers target-line-limit (warn) when combined rules exceed 200 lines in CLAUDE.md, GEMINI.md, and AGENTS.md', async () => {
     const dir = await makeTempDir();
     await runInit({ rootDir: dir });
 
@@ -147,20 +147,24 @@ describe('dotai audit', () => {
       `---\ndescription: "Verbose standards"\nalwaysApply: true\n---\n\n${lines}\n`,
     );
 
-    const result = await runAudit({ rootDir: dir, targets: ['claude', 'codex'] });
+    const result = await runAudit({
+      rootDir: dir,
+      targets: ['claude', 'gemini', 'codex'],
+    });
 
     const lineFindings = result.findings.filter(
       (f) => f.code === 'target-line-limit',
     );
-    expect(lineFindings).toHaveLength(2);
+    expect(lineFindings).toHaveLength(3);
     expect(lineFindings.every((f) => f.severity === 'warn')).toBe(true);
     expect(lineFindings.map((f) => `${f.target}:${f.file}`)).toEqual([
       'claude:CLAUDE.md',
+      'gemini:GEMINI.md',
       'codex:AGENTS.md',
     ]);
     expect(result.findings.some((f) => f.code === 'codex-byte-limit')).toBe(false);
     expect(result.summary.errors).toBe(0);
-    expect(result.summary.warnings).toBe(2);
+    expect(result.summary.warnings).toBe(3);
   });
 
   it('triggers skill-line-limit (warn) when SKILL.md exceeds 500 lines', async () => {

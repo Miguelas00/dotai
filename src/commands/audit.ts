@@ -49,6 +49,7 @@ const SKILL_LINE_LIMIT = 500;
 
 const COMBINED_RULE_FILES = new Set<string>([
   'CLAUDE.md',
+  'GEMINI.md',
   'AGENTS.md',
   '.github/copilot-instructions.md',
   '.rules',

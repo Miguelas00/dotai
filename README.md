@@ -7,16 +7,21 @@
 
 **One source of truth for your AI coding rules, skills, and MCP servers.**
 
-Stop copy-pasting instructions, skills, and MCP configurations across `CLAUDE.md`, `.cursor/rules/*.mdc`, `AGENTS.md`, `.github/copilot-instructions.md`, `.vscode/mcp.json`, `.windsurf/`, `.clinerules/`, `.rules`, and `.agent/`. Maintain everything in `.dotai/` and sync every tool in one command.
+Stop copy-pasting instructions, skills, and MCP configurations across `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/*.mdc`, `AGENTS.md`, `.github/copilot-instructions.md`, `.vscode/mcp.json`, `.windsurf/`, `.clinerules/`, `.rules`, and `.agent/`. Maintain everything in `.dotai/` and sync every tool in one command.
 
 > This repository dogfoods `dotai` itself — see [`.dotai/`](./.dotai) and the CI drift check in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
 
-## Supported Tools (8 Targets)
+<p align="center">
+  <img src="assets/demo.gif" alt="dotai sync and audit terminal demo" width="800">
+</p>
+
+## Supported Tools (9 Targets)
 
 | Target | Rules Output | Skills Output | MCP Config Output |
 | :--- | :--- | :--- | :--- |
 | **`cursor`** | `.cursor/rules/<slug>.mdc` | `.cursor/skills/<name>/` | `.cursor/mcp.json` |
 | **`claude`** | `CLAUDE.md` | `.claude/skills/<name>/` | `.mcp.json` |
+| **`gemini`** | `GEMINI.md` | `.gemini/skills/<name>/` | `.gemini/settings.json` |
 | **`copilot`** | `.github/copilot-instructions.md` | — | `.vscode/mcp.json` |
 | **`codex`** | `AGENTS.md` | `.codex/skills/<name>/` | `.codex/config.toml` |
 | **`antigravity`** | `.agent/rules/<slug>.md` | `.agent/skills/<name>/` | `.agent/mcp.json` |
@@ -32,11 +37,13 @@ $ npx @miguelass/dotai sync
 + create   .cursor/skills/code-review/SKILL.md [cursor]
 + create   CLAUDE.md [claude]
 + create   .claude/skills/code-review/SKILL.md [claude]
++ create   GEMINI.md [gemini]
++ create   .gemini/skills/code-review/SKILL.md [gemini]
 + create   .github/copilot-instructions.md [copilot]
 + create   AGENTS.md [codex]
 + create   .agent/rules/typescript.md [antigravity]
 
-Done: 7 file(s) changed, 0 unchanged.
+Done: 9 file(s) changed, 0 unchanged.
 ```
 
 ## Smart Conflict Detection
@@ -64,7 +71,7 @@ For non-interactive scripts or CI, use `--on-conflict overwrite|skip|fail`.
 npx @miguelass/dotai init
 ```
 
-Or import existing rules, skills, and MCP configs automatically:
+Or import existing rules, skills, and MCP configs (`CLAUDE.md`, `GEMINI.md`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/mcp.json`, etc.) automatically:
 
 ```bash
 npx @miguelass/dotai import
@@ -155,7 +162,7 @@ npx @miguelass/dotai watch
 Run `dotai audit` to measure the size and estimated token footprint of your generated target configs and catch common issues before they degrade agent performance:
 
 - **Codex 32 KiB limit (`error`)**: flags `AGENTS.md` when it exceeds Codex's 32 KiB (`32,768` bytes) `project_doc_max_bytes` default.
-- **Target line limit (`warn`)**: flags combined rule files (`CLAUDE.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) exceeding 200 lines.
+- **Target line limit (`warn`)**: flags combined rule files (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) exceeding 200 lines.
 - **Skill line limit (`warn`)**: flags source `SKILL.md` files exceeding 500 lines.
 - **Skill frontmatter & empty rules (`warn`)**: flags `SKILL.md` files missing `name` or `description` YAML frontmatter, as well as empty rule files.
 - **`alwaysApply` context tax (`warn`)**: flags projects with 3 or more rules that all set `alwaysApply: true` without `globs` scoping.
@@ -169,6 +176,7 @@ Target       Files  Lines  Bytes  Est. Tokens
 -----------  -----  -----  -----  -----------
 cursor           2     48  1,420         ~355
 claude           2     46  1,380         ~345
+gemini           2     46  1,380         ~345
 copilot          1     24    710         ~178
 codex            2     46  1,380         ~345
 antigravity      2     48  1,405         ~352

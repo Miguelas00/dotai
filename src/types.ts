@@ -3,6 +3,7 @@ import { z } from 'zod';
 export const SUPPORTED_TARGETS = [
   'cursor',
   'claude',
+  'gemini',
   'copilot',
   'codex',
   'antigravity',

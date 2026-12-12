@@ -165,6 +165,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const singleFiles: Array<{ rel: string; slug: string; desc: string }> = [
     { rel: '.cursorrules', slug: 'cursorrules', desc: 'Imported from .cursorrules' },
     { rel: 'CLAUDE.md', slug: 'claude', desc: 'Imported from CLAUDE.md' },
+    { rel: 'GEMINI.md', slug: 'gemini', desc: 'Imported from GEMINI.md' },
     { rel: 'AGENTS.md', slug: 'agents', desc: 'Imported from AGENTS.md' },
     { rel: '.rules', slug: 'zed', desc: 'Imported from .rules' },
     {
@@ -205,6 +206,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const skillRoots = [
     '.claude/skills',
     '.cursor/skills',
+    '.gemini/skills',
     '.codex/skills',
     '.agent/skills',
   ];
@@ -313,6 +315,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const mcpSources = [
     '.cursor/mcp.json',
     '.mcp.json',
+    '.gemini/settings.json',
     '.vscode/mcp.json',
     '.agent/mcp.json',
     '.windsurf/mcp.json',

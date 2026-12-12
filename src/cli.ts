@@ -66,7 +66,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.4.0');
+  .version('0.5.0');
 
 program
   .command('init')

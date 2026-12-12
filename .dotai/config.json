@@ -1,5 +1,5 @@
 {
-  "targets": ["cursor", "claude", "copilot", "codex", "antigravity"],
+  "targets": ["cursor", "claude", "gemini", "copilot", "codex", "antigravity"],
   "rulesDir": "rules",
   "mcpFile": "mcp.json"
 }

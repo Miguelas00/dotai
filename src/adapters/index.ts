@@ -10,12 +10,14 @@ import { clineAdapter } from './cline.js';
 import { codexAdapter } from './codex.js';
 import { copilotAdapter } from './copilot.js';
 import { cursorAdapter } from './cursor.js';
+import { geminiAdapter } from './gemini.js';
 import { windsurfAdapter } from './windsurf.js';
 import { zedAdapter } from './zed.js';
 
 export const ADAPTERS: Record<TargetName, TargetAdapter> = {
   cursor: cursorAdapter,
   claude: claudeAdapter,
+  gemini: geminiAdapter,
   copilot: copilotAdapter,
   codex: codexAdapter,
   antigravity: antigravityAdapter,
@@ -34,6 +36,7 @@ export const MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
 export const SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
   cursor: '.cursor/skills',
   claude: '.claude/skills',
+  gemini: '.gemini/skills',
   codex: '.codex/skills',
   antigravity: '.agent/skills',
 };
