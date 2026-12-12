@@ -12,7 +12,7 @@ Stop copy-pasting instructions, skills, and MCP configurations across `CLAUDE.md
 > This repository dogfoods `dotai` itself — see [`.dotai/`](./.dotai) and the CI drift check in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
 
 <p align="center">
-  <img src="assets/demo.gif" alt="dotai sync and audit terminal demo" width="800">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo.gif" alt="dotai sync and audit terminal demo" width="800">
 </p>
 
 ## Supported Tools (9 Targets)
@@ -219,7 +219,7 @@ Exits with code `1` if any target file is missing, outdated, conflicted, or orph
 
 ## Automated npm Publishing
 
-This repository includes [`.github/workflows/publish.yml`](./.github/workflows/publish.yml), which automatically runs typecheck, tests, build, and `npm publish --provenance --access public` whenever a GitHub Release is published. To enable it, either configure **Trusted Publishing** for `Miguelas00/dotai` (`publish.yml`) in your npm package settings or add an `NPM_TOKEN` repository secret.
+This repository includes [`.github/workflows/publish.yml`](./.github/workflows/publish.yml), which automatically runs typecheck, tests, build, `sync --check --clean`, and `npm publish --provenance --access public` via OIDC Trusted Publishing whenever a GitHub Release is published.
 
 ## Local Development
 
