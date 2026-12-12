@@ -1,0 +1,59 @@
+{
+  "name": "dotai",
+  "version": "0.1.0",
+  "description": "Single source of truth to sync AI coding rules and MCP server configs across Cursor, Claude Code, GitHub Copilot, Codex, and Antigravity.",
+  "type": "module",
+  "bin": {
+    "dotai": "./dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "dev": "tsc --watch",
+    "prepublishOnly": "npm run typecheck && npm test && npm run build"
+  },
+  "keywords": [
+    "ai",
+    "cli",
+    "mcp",
+    "cursor",
+    "claude-code",
+    "copilot",
+    "codex",
+    "antigravity",
+    "rules",
+    "dotfiles"
+  ],
+  "author": "Miguelas00",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Miguelas00/dotai.git"
+  },
+  "dependencies": {
+    "commander": "^13.1.0",
+    "picocolors": "^1.1.1",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "typescript": "^5.8.2",
+    "vitest": "^3.0.9"
+  }
+}

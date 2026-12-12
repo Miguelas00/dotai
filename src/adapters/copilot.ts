@@ -1,0 +1,37 @@
+import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
+import {
+  getActiveServers,
+  renderCombinedMarkdown,
+  renderVsCodeMcpJson,
+} from './shared.js';
+
+export const copilotAdapter: TargetAdapter = {
+  name: 'copilot',
+  label: 'GitHub Copilot',
+  generate(bundle: SourceBundle): GeneratedFile[] {
+    const files: GeneratedFile[] = [];
+
+    if (bundle.rules.length > 0) {
+      files.push({
+        relativePath: '.github/copilot-instructions.md',
+        content: renderCombinedMarkdown(
+          'GitHub Copilot Instructions',
+          bundle.rules,
+        ),
+        target: 'copilot',
+        kind: 'rule',
+      });
+    }
+
+    if (getActiveServers(bundle.mcp).length > 0) {
+      files.push({
+        relativePath: '.vscode/mcp.json',
+        content: renderVsCodeMcpJson(bundle.mcp),
+        target: 'copilot',
+        kind: 'mcp',
+      });
+    }
+
+    return files;
+  },
+};
