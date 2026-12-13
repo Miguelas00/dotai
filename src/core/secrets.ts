@@ -726,7 +726,7 @@ export function redactSecretsInText(text: string): string {
   // Mask PEM private key blocks (multiline raw or JSON-escaped)
   out = out.replace(
     /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:\\n|\r?\n|[^"'\n])*(?:-----END [A-Z0-9 ]*PRIVATE KEY-----)?/g,
-    '-----BEGIN PRIVATE KEY----- [REDACTED]',
+    '[REDACTED_PRIVATE_KEY]',
   );
 
   // Mask known provider token prefixes anywhere in diff text

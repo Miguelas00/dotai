@@ -57,7 +57,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.9.4');
+  .version('0.9.5');
 
 program
   .command('init')
@@ -899,7 +899,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.9.4',
+        version: '0.9.5',
       });
 
       console.log(

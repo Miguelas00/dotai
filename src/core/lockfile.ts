@@ -10,8 +10,8 @@ export const LOCKFILE_NAME = 'lock.json';
 export const DotaiLockfileSchema = z.object({
   lockVersion: z.literal(1),
   updatedAt: z.string(),
-  mcpServers: z.record(z.string()).default({}),
-  skills: z.record(z.string()).default({}),
+  mcpServers: z.record(z.string(), z.string()).default({}),
+  skills: z.record(z.string(), z.string()).default({}),
 });
 
 export type DotaiLockfile = z.infer<typeof DotaiLockfileSchema>;

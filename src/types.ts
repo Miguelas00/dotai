@@ -72,7 +72,7 @@ export type DotaiConfig = z.infer<typeof DotaiConfigSchema>;
 export const McpStdioServerSchema = z.object({
   command: z.string().min(1),
   args: z.array(z.string()).default([]),
-  env: z.record(z.string()).optional(),
+  env: z.record(z.string(), z.string()).optional(),
   disabled: z.boolean().optional(),
 });
 
@@ -82,7 +82,7 @@ export const McpHttpServerSchema = z.object({
     .refine((u) => isValidHttpMcpUrl(u), {
       message: 'HTTP MCP server URL must be a valid http:// or https:// URL.',
     }),
-  headers: z.record(z.string()).optional(),
+  headers: z.record(z.string(), z.string()).optional(),
   disabled: z.boolean().optional(),
 });
 
@@ -117,8 +117,25 @@ export type McpStdioServer = z.infer<typeof McpStdioServerSchema>;
 export type McpHttpServer = z.infer<typeof McpHttpServerSchema>;
 export type McpServerConfig = z.infer<typeof McpServerConfigSchema>;
 
-export const McpConfigSchema = z.preprocess(
-  (val) => {
+export const McpConfigSchema = z
+  .unknown()
+  .superRefine((val, ctx) => {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) return;
+    const rec = val as Record<string, unknown>;
+    const rawMap = rec.servers ?? rec.mcpServers;
+    if (rawMap && typeof rawMap === 'object' && !Array.isArray(rawMap)) {
+      for (const key of Object.keys(rawMap as Record<string, unknown>)) {
+        if (RESERVED_MCP_SERVER_NAMES.has(key)) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['servers', key],
+            message: `Reserved MCP server name "${key}" is not allowed.`,
+          });
+        }
+      }
+    }
+  })
+  .transform((val) => {
     if (
       val &&
       typeof val === 'object' &&
@@ -132,18 +149,12 @@ export const McpConfigSchema = z.preprocess(
       };
     }
     return val;
-  },
-  z.object({
-    servers: z
-      .record(
-        z.string().refine((k) => !RESERVED_MCP_SERVER_NAMES.has(k), {
-          message: 'Reserved MCP server name is not allowed.',
-        }),
-        McpServerConfigSchema,
-      )
-      .default({}),
-  }),
-);
+  })
+  .pipe(
+    z.object({
+      servers: z.record(z.string(), McpServerConfigSchema).default({}),
+    }),
+  );
 
 export type McpConfig = z.infer<typeof McpConfigSchema>;
 
