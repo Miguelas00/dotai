@@ -26,6 +26,39 @@ export const GLOBAL_SUPPORTED_TARGETS = [
 
 export const TargetNameSchema = z.enum(SUPPORTED_TARGETS);
 
+export function parseTargetsOption(
+  value?: string,
+  scope: SyncScope = 'project',
+): TargetName[] | undefined {
+  if (!value) return undefined;
+  const parts = value
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+
+  const targets: TargetName[] = [];
+  for (const part of parts) {
+    const parsed = TargetNameSchema.safeParse(part);
+    if (!parsed.success) {
+      throw new Error(
+        `Unknown target "${part}". Supported targets: ${SUPPORTED_TARGETS.join(', ')}`,
+      );
+    }
+    if (
+      scope === 'global' &&
+      !(GLOBAL_SUPPORTED_TARGETS as readonly string[]).includes(parsed.data)
+    ) {
+      throw new Error(
+        `Target "${parsed.data}" is not supported with --global. Supported global targets: ${GLOBAL_SUPPORTED_TARGETS.join(', ')}`,
+      );
+    }
+    if (!targets.includes(parsed.data)) {
+      targets.push(parsed.data);
+    }
+  }
+  return targets;
+}
+
 export const DotaiConfigSchema = z.object({
   targets: z.array(TargetNameSchema).min(1).default([...SUPPORTED_TARGETS]),
   rulesDir: z.string().min(1).default('rules'),
@@ -44,10 +77,36 @@ export const McpStdioServerSchema = z.object({
 });
 
 export const McpHttpServerSchema = z.object({
-  url: z.string().url(),
+  url: z
+    .string()
+    .refine((u) => isValidHttpMcpUrl(u), {
+      message: 'HTTP MCP server URL must be a valid http:// or https:// URL.',
+    }),
   headers: z.record(z.string()).optional(),
   disabled: z.boolean().optional(),
 });
+
+export const RESERVED_MCP_SERVER_NAMES = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  '.',
+  '..',
+]);
+
+export function isValidHttpMcpUrl(raw: string): boolean {
+  if (!/^https?:\/\//i.test(raw)) return false;
+  const sanitized = raw.replace(/\$\{[A-Za-z0-9_.:-]+\}/g, '0');
+  try {
+    const parsed = new URL(sanitized);
+    return (
+      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+      parsed.hostname.length > 0
+    );
+  } catch {
+    return false;
+  }
+}
 
 export const McpServerConfigSchema = z.union([
   McpStdioServerSchema,
@@ -75,7 +134,14 @@ export const McpConfigSchema = z.preprocess(
     return val;
   },
   z.object({
-    servers: z.record(McpServerConfigSchema).default({}),
+    servers: z
+      .record(
+        z.string().refine((k) => !RESERVED_MCP_SERVER_NAMES.has(k), {
+          message: 'Reserved MCP server name is not allowed.',
+        }),
+        McpServerConfigSchema,
+      )
+      .default({}),
   }),
 );
 
@@ -94,6 +160,8 @@ export interface SkillFile {
   /** POSIX-style path relative to the skill directory (e.g. "SKILL.md" or "scripts/run.py") */
   relativePath: string;
   content: string;
+  /** Raw bytes for binary skill assets (images, archives, etc.) */
+  binaryContent?: Buffer;
 }
 
 export interface SkillDocument {
@@ -116,7 +184,11 @@ export interface GeneratedFile {
   /** POSIX-style relative path from project root (e.g. ".cursor/mcp.json") */
   relativePath: string;
   content: string;
+  /** Raw bytes when copying binary skill assets without UTF-8 re-encoding */
+  binaryContent?: Buffer;
   target: TargetName;
+  /** Additional targets that share this exact generated path in the same scope */
+  sharedTargets?: TargetName[];
   kind: 'rule' | 'mcp' | 'skill' | 'ignore';
   /** Optional source path relative to .dotai/ (used when importing conflicts back) */
   sourceRelativePath?: string;

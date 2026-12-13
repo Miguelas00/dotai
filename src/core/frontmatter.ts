@@ -53,6 +53,60 @@ function stripQuotes(value: string): string {
   return trimmed;
 }
 
+function stripYamlInlineComment(line: string): string {
+  let inDouble = false;
+  let inSingle = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (ch === '\\' && inDouble) {
+      i += 1;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+    } else if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+    } else if (ch === '#' && !inDouble && !inSingle) {
+      if (i === 0 || /\s/.test(line[i - 1]!)) {
+        return line.slice(0, i).trimEnd();
+      }
+    }
+  }
+  return line;
+}
+
+function splitCommaRespectingQuotes(raw: string): string[] {
+  const items: string[] = [];
+  let inDouble = false;
+  let inSingle = false;
+  let braceDepth = 0;
+  let start = 0;
+  for (let i = 0; i <= raw.length; i += 1) {
+    const ch = raw[i];
+    if (i === raw.length) {
+      items.push(raw.slice(start));
+      break;
+    }
+    if (ch === '\\' && inDouble) {
+      i += 1;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+    } else if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+    } else if (!inDouble && !inSingle) {
+      if (ch === '{') braceDepth += 1;
+      else if (ch === '}' && braceDepth > 0) braceDepth -= 1;
+      else if (ch === ',' && braceDepth === 0) {
+        items.push(raw.slice(start, i));
+        start = i + 1;
+      }
+    }
+  }
+  return items;
+}
+
 function parseInlineGlobs(raw: string): string[] {
   const trimmed = raw.trim();
   if (!trimmed) return [];
@@ -65,15 +119,13 @@ function parseInlineGlobs(raw: string): string[] {
       }
     } catch {
       const inner = trimmed.slice(1, -1);
-      return inner
-        .split(',')
+      return splitCommaRespectingQuotes(inner)
         .map((item) => stripQuotes(item))
         .filter(Boolean);
     }
   }
 
-  return stripQuotes(trimmed)
-    .split(',')
+  return splitCommaRespectingQuotes(stripQuotes(trimmed))
     .map((item) => stripQuotes(item))
     .filter(Boolean);
 }
@@ -88,7 +140,8 @@ export function parseRuleMarkdown(
 ): ParsedRuleFrontmatter {
   const normalized = stripBom(raw).replace(/\r\n/g, '\n');
 
-  if (!normalized.startsWith('---\n')) {
+  const openMatch = /^---[ \t]*\n/.exec(normalized);
+  if (!openMatch) {
     return {
       description: fallbackDescription,
       globs: [],
@@ -97,8 +150,9 @@ export function parseRuleMarkdown(
     };
   }
 
-  const endIndex = normalized.indexOf('\n---', 4);
-  if (endIndex === -1) {
+  const openEnd = openMatch[0].length;
+  const closingMatch = /(?:^|\n)---[ \t]*(?=\n|$)/.exec(normalized.slice(openEnd));
+  if (!closingMatch || closingMatch.index === undefined) {
     return {
       description: fallbackDescription,
       globs: [],
@@ -108,8 +162,13 @@ export function parseRuleMarkdown(
     };
   }
 
-  const frontmatterBlock = normalized.slice(4, endIndex);
-  const body = normalized.slice(endIndex + 4).replace(/^\n+/, '').trim();
+  const closingStart =
+    openEnd + closingMatch.index + (closingMatch[0].startsWith('\n') ? 1 : 0);
+  const frontmatterBlock = normalized.slice(openEnd, closingStart).replace(/\n$/, '');
+  const body = normalized
+    .slice(closingStart + closingMatch[0].replace(/^\n/, '').length)
+    .replace(/^\n+/, '')
+    .trim();
 
   let description = fallbackDescription;
   let globs: string[] = [];
@@ -125,7 +184,7 @@ export function parseRuleMarkdown(
     }
 
     if (readingGlobList && trimmed.startsWith('- ')) {
-      const globVal = stripQuotes(trimmed.slice(2));
+      const globVal = stripQuotes(stripYamlInlineComment(trimmed.slice(2)).trim());
       if (globVal) globs.push(globVal);
       continue;
     }
@@ -136,12 +195,12 @@ export function parseRuleMarkdown(
     if (colonIndex === -1) continue;
 
     const key = trimmed.slice(0, colonIndex).trim();
-    const rawValue = trimmed.slice(colonIndex + 1).trim();
+    const rawValue = stripYamlInlineComment(trimmed.slice(colonIndex + 1)).trim();
 
     if (key === 'description' && rawValue) {
       description = stripQuotes(rawValue);
     } else if (key === 'alwaysApply') {
-      alwaysApply = rawValue.toLowerCase() !== 'false';
+      alwaysApply = stripQuotes(rawValue).toLowerCase() !== 'false';
     } else if (key === 'globs') {
       if (!rawValue) {
         readingGlobList = true;

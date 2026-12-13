@@ -32,6 +32,7 @@ export const zedAdapter: TargetAdapter = {
         content: renderZedSettingsJson(bundle.mcp),
         target: 'zed',
         kind: 'mcp',
+        mergeJsonKey: 'context_servers',
       });
     }
 

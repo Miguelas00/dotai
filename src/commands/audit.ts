@@ -115,7 +115,8 @@ function parseSkillFrontmatter(raw: string): {
   body: string;
 } {
   const normalized = stripBom(raw).replace(/\r\n/g, '\n');
-  if (!normalized.startsWith('---\n')) {
+  const openMatch = /^---[ \t]*\n/.exec(normalized);
+  if (!openMatch) {
     return {
       valid: false,
       hasFrontmatter: false,
@@ -125,7 +126,8 @@ function parseSkillFrontmatter(raw: string): {
     };
   }
 
-  const closingMatch = /\n---(?:\n|$)/.exec(normalized.slice(3));
+  const openEnd = openMatch[0].length;
+  const closingMatch = /(?:^|\n)---[ \t]*(?=\n|$)/.exec(normalized.slice(openEnd));
   if (!closingMatch || closingMatch.index === undefined) {
     return {
       valid: false,
@@ -136,14 +138,26 @@ function parseSkillFrontmatter(raw: string): {
     };
   }
 
-  const endIndex = 3 + closingMatch.index;
-  const fmBlock = normalized.slice(4, endIndex);
-  const body = normalized.slice(endIndex + 4).replace(/^\n+/, '');
+  const closingStart =
+    openEnd + closingMatch.index + (closingMatch[0].startsWith('\n') ? 1 : 0);
+  const closeLen = closingMatch[0].replace(/^\n/, '').length;
+  const fmBlock = normalized.slice(openEnd, closingStart).replace(/\n$/, '');
+  const body = normalized.slice(closingStart + closeLen).replace(/^\n+/, '');
 
-  const hasName = /^name\s*:(?:[ \t]*\S|[ \t]*\n[ \t]+\S)/m.test(fmBlock);
-  const hasDescription = /^description\s*:(?:[ \t]*\S|[ \t]*\n[ \t]+\S)/m.test(
-    fmBlock,
-  );
+  const hasNonEmptyScalar = (keyName: string): boolean => {
+    const match = new RegExp(
+      `^${keyName}\\s*:([ \\t]*[^\\n]*|[ \\t]*\\n[ \\t]+\\S[^\\n]*)`,
+      'm',
+    ).exec(fmBlock);
+    if (!match || match[1] === undefined) return false;
+    const val = match[1].trim();
+    if (!val || val.startsWith('#')) return false;
+    if (/^(?:""|'')\s*(?:#.*)?$/.test(val)) return false;
+    return true;
+  };
+
+  const hasName = hasNonEmptyScalar('name');
+  const hasDescription = hasNonEmptyScalar('description');
 
   return {
     valid: hasName && hasDescription,
@@ -247,14 +261,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
     for (const skill of bundle.skills) {
       for (const skillFile of skill.files) {
-        if (!/^SKILL\.md$/i.test(skillFile.relativePath)) continue;
-        const absSkill = path.join(skill.dirPath, skillFile.relativePath);
+        if (skillFile.binaryContent) continue;
+        const absSkill = path.join(skill.dirPath, ...skillFile.relativePath.split('/'));
         const raw = await fs.readFile(absSkill, 'utf8');
         const { cleaned, removedCount } = stripHiddenUnicode(raw);
         if (removedCount > 0) {
           await fs.writeFile(absSkill, cleaned, 'utf8');
           fixesApplied.push(
-            `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/SKILL.md (stripped ${removedCount} hidden char(s))`,
+            `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/${skillFile.relativePath} (stripped ${removedCount} hidden char(s))`,
           );
         }
       }
@@ -283,6 +297,25 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
             `${DOTAI_DIR_NAME}/${ignoreRel} (added ${additions.join(', ')})`,
           );
         }
+      }
+    }
+
+    for (const relTarget of [
+      normalizePosixDir(bundle.config.mcpFile),
+      normalizePosixDir(bundle.config.ignoreFile),
+    ]) {
+      const absTarget = path.join(bundle.dotaiDir, ...relTarget.split('/'));
+      try {
+        const raw = await fs.readFile(absTarget, 'utf8');
+        const { cleaned, removedCount } = stripHiddenUnicode(raw);
+        if (removedCount > 0) {
+          await fs.writeFile(absTarget, cleaned, 'utf8');
+          fixesApplied.push(
+            `${DOTAI_DIR_NAME}/${relTarget} (stripped ${removedCount} hidden char(s))`,
+          );
+        }
+      } catch {
+        // file does not exist
       }
     }
 
@@ -316,11 +349,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     const lines = countLines(normalizedContent);
     const bytes = Buffer.byteLength(normalizedContent, 'utf8');
 
-    const entry = budgetMap.get(file.target);
-    if (entry) {
-      entry.files += 1;
-      entry.lines += lines;
-      entry.bytes += bytes;
+    const targetsForBudget = [file.target, ...(file.sharedTargets ?? [])];
+    for (const budgetTarget of targetsForBudget) {
+      const entry = budgetMap.get(budgetTarget);
+      if (entry) {
+        entry.files += 1;
+        entry.lines += lines;
+        entry.bytes += bytes;
+      }
     }
 
     if (
@@ -378,6 +414,32 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     });
   }
 
+  const mcpAbsPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
+  if (await fileExists(mcpAbsPath)) {
+    const rawMcp = stripBom(await fs.readFile(mcpAbsPath, 'utf8'));
+    for (const hit of scanHiddenUnicode(rawMcp)) {
+      findings.push({
+        code: 'hidden-unicode',
+        severity: 'error',
+        file: mcpRelFile,
+        message: `Detected ${hit.count} hidden ${hit.category} character(s) (${hit.codePoint}) starting at line ${hit.line}. Run \`dotai audit --fix\` to strip invisible prompt-injection characters.`,
+      });
+    }
+  }
+
+  const ignoreAbsPath = path.join(bundle.dotaiDir, bundle.config.ignoreFile);
+  if (await fileExists(ignoreAbsPath)) {
+    const rawIgnore = stripBom(await fs.readFile(ignoreAbsPath, 'utf8'));
+    for (const hit of scanHiddenUnicode(rawIgnore)) {
+      findings.push({
+        code: 'hidden-unicode',
+        severity: 'error',
+        file: ignoreRelFile,
+        message: `Detected ${hit.count} hidden ${hit.category} character(s) (${hit.codePoint}) starting at line ${hit.line}. Run \`dotai audit --fix\` to strip invisible prompt-injection characters.`,
+      });
+    }
+  }
+
   for (const scHit of scanMcpSupplyChain(bundle.mcp, { includeDisabled: false })) {
     findings.push({
       code: scHit.code,
@@ -406,6 +468,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   if (options.mcpTokens) {
     mcpProbe = await probeMcpServers(bundle.mcp, {
       timeoutMs: options.probeTimeoutMs,
+      cwd: bundle.rootDir,
     });
     for (const w of mcpProbe.warnings) {
       findings.push({
@@ -508,12 +571,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
   for (const skill of bundle.skills) {
     for (const skillFile of skill.files) {
-      if (!/^SKILL\.md$/i.test(skillFile.relativePath)) {
-        continue;
-      }
-
-      const displayPath = `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/SKILL.md`;
-      const lines = countLines(skillFile.content);
+      if (skillFile.binaryContent) continue;
+      const displayPath = `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/${skillFile.relativePath}`;
 
       const unicodeHits = scanHiddenUnicode(skillFile.content);
       for (const hit of unicodeHits) {
@@ -524,6 +583,12 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
           message: `Detected ${hit.count} hidden ${hit.category} character(s) (${hit.codePoint}) starting at line ${hit.line}. Run \`dotai audit --fix\` to strip invisible prompt-injection characters.`,
         });
       }
+
+      if (!/^SKILL\.md$/i.test(skillFile.relativePath)) {
+        continue;
+      }
+
+      const lines = countLines(skillFile.content);
 
       if (lines > SKILL_LINE_LIMIT) {
         findings.push({

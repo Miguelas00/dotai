@@ -1,5 +1,6 @@
 import {
   isHttpMcpServer,
+  RESERVED_MCP_SERVER_NAMES,
   type GeneratedFile,
   type McpConfig,
   type McpServerConfig,
@@ -56,9 +57,10 @@ export function renderCombinedMarkdown(
 
 export function renderStandardMcpJson(mcp: McpConfig): string {
   const active = getActiveServers(mcp);
-  const mcpServers: Record<string, Record<string, unknown>> = {};
+  const mcpServers: Record<string, Record<string, unknown>> = Object.create(null);
 
   for (const [name, server] of active) {
+    if (RESERVED_MCP_SERVER_NAMES.has(name)) continue;
     if (isHttpMcpServer(server)) {
       const entry: Record<string, unknown> = { url: server.url };
       if (server.headers && Object.keys(server.headers).length > 0) {
@@ -82,9 +84,10 @@ export function renderStandardMcpJson(mcp: McpConfig): string {
 
 export function renderVsCodeMcpJson(mcp: McpConfig): string {
   const active = getActiveServers(mcp);
-  const servers: Record<string, Record<string, unknown>> = {};
+  const servers: Record<string, Record<string, unknown>> = Object.create(null);
 
   for (const [name, server] of active) {
+    if (RESERVED_MCP_SERVER_NAMES.has(name)) continue;
     if (isHttpMcpServer(server)) {
       const entry: Record<string, unknown> = {
         type: 'http',
@@ -159,9 +162,10 @@ export function renderCodexMcpToml(mcp: McpConfig): string {
 
 export function renderZedSettingsJson(mcp: McpConfig): string {
   const active = getActiveServers(mcp);
-  const context_servers: Record<string, Record<string, unknown>> = {};
+  const context_servers: Record<string, Record<string, unknown>> = Object.create(null);
 
   for (const [name, server] of active) {
+    if (RESERVED_MCP_SERVER_NAMES.has(name)) continue;
     if (isHttpMcpServer(server)) {
       const entry: Record<string, unknown> = {
         url: server.url,
@@ -195,12 +199,19 @@ export function injectMarkdownBanner(raw: string): string {
     return normalized.endsWith('\n') ? normalized : `${normalized}\n`;
   }
 
-  if (normalized.startsWith('---\n')) {
-    const endIdx = normalized.indexOf('\n---', 4);
-    if (endIdx !== -1) {
-      const fm = normalized.slice(0, endIdx + 4);
-      const rest = normalized.slice(endIdx + 4).replace(/^\n+/, '');
-      return `${fm}\n\n${GENERATED_MD_BANNER}\n\n${rest.trimEnd()}\n`;
+  const openMatch = /^---[ \t]*\n/.exec(normalized);
+  if (openMatch) {
+    const openEnd = openMatch[0].length;
+    const closingMatch = /(?:^|\n)---[ \t]*(?=\n|$)/.exec(normalized.slice(openEnd));
+    if (closingMatch && closingMatch.index !== undefined) {
+      const endOffset = openEnd + closingMatch.index + (closingMatch[0].startsWith('\n') ? 1 : 0);
+      const closeLen = closingMatch[0].replace(/^\n/, '').length;
+      const fm = normalized.slice(0, endOffset + closeLen);
+      const rest = normalized.slice(endOffset + closeLen).replace(/^\n+/, '');
+      const bodyPart = rest.trimEnd();
+      return bodyPart
+        ? `${fm}\n\n${GENERATED_MD_BANNER}\n\n${bodyPart}\n`
+        : `${fm}\n\n${GENERATED_MD_BANNER}\n`;
     }
   }
 
@@ -225,6 +236,18 @@ export function generateSkillFiles(
 
   for (const skill of skills) {
     for (const file of skill.files) {
+      if (file.binaryContent) {
+        files.push({
+          relativePath: `${targetSkillsRoot}/${skill.slug}/${file.relativePath}`,
+          content: '',
+          binaryContent: file.binaryContent,
+          target,
+          kind: 'skill',
+          sourceRelativePath: `${skillsDirName}/${skill.slug}/${file.relativePath}`,
+        });
+        continue;
+      }
+
       const isMarkdown = /\.(md|mdc)$/i.test(file.relativePath);
       const content = isMarkdown
         ? injectMarkdownBanner(file.content)

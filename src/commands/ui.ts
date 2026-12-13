@@ -61,8 +61,7 @@ function sendHtml(res: ServerResponse, statusCode: number, html: string): void {
 
 function isAllowedHostHeader(hostHeader: string | undefined): boolean {
   if (!hostHeader) return true;
-  const hostOnly = hostHeader.split(':')[0]?.toLowerCase();
-  return hostOnly === '127.0.0.1' || hostOnly === 'localhost';
+  return /^(?:127\.0\.0\.1|localhost)(?::\d+)?$/i.test(hostHeader.trim());
 }
 
 function resolveScopeParam(
@@ -186,7 +185,7 @@ export async function startUiServer(
   const globalDir = path.resolve(options.globalDir ?? os.homedir());
   const defaultScope: SyncScope = options.defaultScope ?? 'project';
   const csrfToken = crypto.randomBytes(24).toString('hex');
-  const version = options.version ?? '0.9.3';
+  const version = options.version ?? '0.9.4';
 
   const getRootForScope = (scope: SyncScope): string =>
     scope === 'global' ? globalDir : projectDir;
@@ -244,6 +243,25 @@ export async function startUiServer(
         const diffs = syncRes.files
           .filter((item) => item.status !== 'unchanged')
           .map((item) => {
+            if (item.file.binaryContent) {
+              const label =
+                item.status === 'created'
+                  ? `Binary file created (${item.file.binaryContent.length} bytes)`
+                  : item.status === 'deleted'
+                    ? `Binary file deleted (${item.file.binaryContent.length} bytes)`
+                    : `Binary file differs (${item.file.binaryContent.length} bytes)`;
+              return {
+                relativePath: item.file.relativePath,
+                target: item.file.target,
+                status: item.status,
+                lines: [
+                  {
+                    type: item.status === 'deleted' ? ('remove' as const) : ('add' as const),
+                    text: label,
+                  },
+                ],
+              };
+            }
             const prev =
               item.file.kind === 'mcp'
                 ? redactSecretsInText(item.previousContent ?? '')
@@ -343,67 +361,98 @@ export async function startUiServer(
           return;
         }
 
-        if (pathname === '/api/mcp/toggle') {
+        if (pathname === '/api/mcp/toggle' || pathname === '/api/mcp/save') {
           const serverName =
             typeof body.serverName === 'string' ? body.serverName.trim() : '';
-          if (!serverName || typeof body.disabled !== 'boolean') {
-            sendJson(res, 400, {
-              error: 'Expected "serverName" (string) and "disabled" (boolean).',
-            });
-            return;
-          }
-
-          const bundle = await loadSourceBundle(rootDir);
-          const mcpPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
-          let rawObj: Record<string, unknown> = { servers: {} };
-          try {
-            const existingRaw = await fs.readFile(mcpPath, 'utf8');
-            const parsed = JSON.parse(existingRaw) as Record<string, unknown>;
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-              rawObj = parsed;
-            }
-          } catch {
-            // fallback to empty servers
-          }
-
-          const servers =
-            rawObj.servers &&
-            typeof rawObj.servers === 'object' &&
-            !Array.isArray(rawObj.servers)
-              ? { ...(rawObj.servers as Record<string, Record<string, unknown>>) }
-              : {};
-
-          const targetServer = servers[serverName];
-          if (!targetServer || typeof targetServer !== 'object') {
-            sendJson(res, 404, { error: `MCP server "${serverName}" not found.` });
-            return;
-          }
-
-          const updatedServer = { ...targetServer };
-          if (body.disabled) {
-            updatedServer.disabled = true;
-          } else {
-            delete updatedServer.disabled;
-          }
-          servers[serverName] = updatedServer;
-
-          await fs.writeFile(
-            mcpPath,
-            `${JSON.stringify({ ...rawObj, servers }, null, 2)}\n`,
-            'utf8',
-          );
-          sendJson(res, 200, { serverName, disabled: body.disabled });
-          return;
-        }
-
-        if (pathname === '/api/mcp/save') {
-          const serverName =
-            typeof body.serverName === 'string' ? body.serverName.trim() : '';
-          if (!/^[A-Za-z0-9._-]+$/.test(serverName)) {
+          const RESERVED_KEYS = new Set([
+            '__proto__',
+            'constructor',
+            'prototype',
+            '.',
+            '..',
+          ]);
+          if (
+            !serverName ||
+            RESERVED_KEYS.has(serverName) ||
+            serverName.startsWith('.') ||
+            serverName.endsWith('.') ||
+            !/^[A-Za-z0-9._-]+$/.test(serverName)
+          ) {
             sendJson(res, 400, {
               error:
                 'Invalid server name. Use letters, numbers, ".", "-" or "_".',
             });
+            return;
+          }
+
+          if (pathname === '/api/mcp/toggle') {
+            if (typeof body.disabled !== 'boolean') {
+              sendJson(res, 400, {
+                error: 'Expected "serverName" (string) and "disabled" (boolean).',
+              });
+              return;
+            }
+
+            const bundle = await loadSourceBundle(rootDir);
+            const mcpPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
+            let rawObj: Record<string, unknown> = { servers: {} };
+            try {
+              const existingRaw = stripBom(await fs.readFile(mcpPath, 'utf8'));
+              const parsed = JSON.parse(existingRaw) as Record<string, unknown>;
+              if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                rawObj = parsed;
+              }
+            } catch {
+              // fallback to empty servers
+            }
+
+            const serversKey =
+              rawObj.servers &&
+              typeof rawObj.servers === 'object' &&
+              !Array.isArray(rawObj.servers)
+                ? 'servers'
+                : rawObj.mcpServers &&
+                    typeof rawObj.mcpServers === 'object' &&
+                    !Array.isArray(rawObj.mcpServers)
+                  ? 'mcpServers'
+                  : 'servers';
+
+            const servers: Record<string, Record<string, unknown>> = Object.create(null);
+            const rawServersObj = rawObj[serversKey];
+            if (
+              rawServersObj &&
+              typeof rawServersObj === 'object' &&
+              !Array.isArray(rawServersObj)
+            ) {
+              for (const [k, v] of Object.entries(
+                rawServersObj as Record<string, Record<string, unknown>>,
+              )) {
+                servers[k] = v;
+              }
+            }
+
+            const targetServer = Object.prototype.hasOwnProperty.call(servers, serverName)
+              ? servers[serverName]
+              : undefined;
+            if (!targetServer || typeof targetServer !== 'object') {
+              sendJson(res, 404, { error: `MCP server "${serverName}" not found.` });
+              return;
+            }
+
+            const updatedServer = { ...targetServer };
+            if (body.disabled) {
+              updatedServer.disabled = true;
+            } else {
+              delete updatedServer.disabled;
+            }
+            servers[serverName] = updatedServer;
+
+            await fs.writeFile(
+              mcpPath,
+              `${JSON.stringify({ ...rawObj, [serversKey]: servers }, null, 2)}\n`,
+              'utf8',
+            );
+            sendJson(res, 200, { serverName, disabled: body.disabled });
             return;
           }
 
@@ -418,7 +467,7 @@ export async function startUiServer(
           const cfg = parsedServer.data;
           const valuesToCheck: string[] = [];
           if ('command' in cfg) {
-            valuesToCheck.push(...cfg.args, ...Object.values(cfg.env ?? {}));
+            valuesToCheck.push(cfg.command, ...cfg.args, ...Object.values(cfg.env ?? {}));
           } else {
             valuesToCheck.push(cfg.url, ...Object.values(cfg.headers ?? {}));
           }
@@ -443,17 +492,36 @@ export async function startUiServer(
             // fallback to empty servers
           }
 
-          const existingServers =
+          const serversKey =
             rawObj.servers &&
             typeof rawObj.servers === 'object' &&
             !Array.isArray(rawObj.servers)
-              ? { ...(rawObj.servers as Record<string, unknown>) }
-              : {};
+              ? 'servers'
+              : rawObj.mcpServers &&
+                  typeof rawObj.mcpServers === 'object' &&
+                  !Array.isArray(rawObj.mcpServers)
+                ? 'mcpServers'
+                : 'servers';
+
+          const existingServers: Record<string, unknown> = Object.create(null);
+          const rawServersObj = rawObj[serversKey];
+          if (
+            rawServersObj &&
+            typeof rawServersObj === 'object' &&
+            !Array.isArray(rawServersObj)
+          ) {
+            for (const [k, v] of Object.entries(
+              rawServersObj as Record<string, unknown>,
+            )) {
+              existingServers[k] = v;
+            }
+          }
           existingServers[serverName] = cfg;
 
+          await fs.mkdir(path.dirname(mcpPath), { recursive: true });
           await fs.writeFile(
             mcpPath,
-            `${JSON.stringify({ ...rawObj, servers: existingServers }, null, 2)}\n`,
+            `${JSON.stringify({ ...rawObj, [serversKey]: existingServers }, null, 2)}\n`,
             'utf8',
           );
           sendJson(res, 200, { serverName, saved: true });
@@ -520,7 +588,10 @@ export async function startUiServer(
           const bundle = await loadSourceBundle(rootDir);
           const timeoutMs =
             typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined;
-          const report = await probeMcpServers(bundle.mcp, { timeoutMs });
+          const report = await probeMcpServers(bundle.mcp, {
+            timeoutMs,
+            cwd: bundle.rootDir,
+          });
           sendJson(res, 200, report);
           return;
         }

@@ -61,13 +61,22 @@ export function generateFilesForTargets(
 ): GeneratedFile[] {
   const selected = targets && targets.length > 0 ? targets : bundle.config.targets;
   const results: GeneratedFile[] = [];
-  const seenPaths = new Set<string>();
+  const seenPaths = new Map<string, GeneratedFile>();
 
   for (const targetName of selected) {
     const adapter = ADAPTERS[targetName];
     for (const file of adapter.generate(bundle, scope)) {
-      if (seenPaths.has(file.relativePath)) continue;
-      seenPaths.add(file.relativePath);
+      const existing = seenPaths.get(file.relativePath);
+      if (existing) {
+        if (existing.target !== targetName) {
+          existing.sharedTargets ??= [];
+          if (!existing.sharedTargets.includes(targetName)) {
+            existing.sharedTargets.push(targetName);
+          }
+        }
+        continue;
+      }
+      seenPaths.set(file.relativePath, file);
       results.push(file);
     }
   }

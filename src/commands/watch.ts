@@ -1,4 +1,4 @@
-import { watch } from 'node:fs';
+import fs, { watch } from 'node:fs';
 import path from 'node:path';
 import { DOTAI_DIR_NAME } from '../core/loader.js';
 import type { SyncScope, TargetName } from '../types.js';
@@ -21,6 +21,11 @@ export interface WatchHandle {
 export function startWatch(options: WatchOptions): WatchHandle {
   const rootDir = path.resolve(options.rootDir);
   const dotaiDir = path.join(rootDir, DOTAI_DIR_NAME);
+  if (!fs.existsSync(dotaiDir)) {
+    throw new Error(
+      `No "${DOTAI_DIR_NAME}/" directory found in ${rootDir}. Run "dotai init" or "dotai import" first.`,
+    );
+  }
   const debounceMs = options.debounceMs ?? 150;
 
   let timer: ReturnType<typeof setTimeout> | null = null;
@@ -52,7 +57,14 @@ export function startWatch(options: WatchOptions): WatchHandle {
     }
   };
 
-  const watcher = watch(dotaiDir, { recursive: true }, () => {
+  const watcher = watch(dotaiDir, { recursive: true }, (_event, filename) => {
+    if (typeof filename === 'string') {
+      const normalized = filename.replace(/\\/g, '/').replace(/^\.\//, '');
+      const base = path.posix.basename(normalized);
+      if (base === '.sync-state.json' || base.startsWith('.sync-state.json.')) {
+        return;
+      }
+    }
     if (timer) clearTimeout(timer);
     timer = setTimeout(() => {
       void triggerSync();

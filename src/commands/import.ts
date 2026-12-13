@@ -10,6 +10,7 @@ import { formatFrontmatter, parseRuleMarkdown, stripBom } from '../core/frontmat
 import {
   CONFIG_FILE_NAME,
   DOTAI_DIR_NAME,
+  isBinaryBuffer,
   slugifyFilename,
 } from '../core/loader.js';
 import type {
@@ -19,6 +20,7 @@ import type {
 import {
   GLOBAL_SUPPORTED_TARGETS,
   McpServerConfigSchema,
+  RESERVED_MCP_SERVER_NAMES,
   SUPPORTED_TARGETS,
   type McpServerConfig,
   type SyncScope,
@@ -59,7 +61,7 @@ function isGeneratedByDotai(content: string): boolean {
 async function listSkillFilesRecursive(
   baseDir: string,
   currentDir: string,
-): Promise<Array<{ rel: string; content: string }>> {
+): Promise<Array<{ rel: string; content: string; binaryContent?: Buffer }>> {
   let entries: Array<{ name: string; isFile(): boolean; isDirectory(): boolean }>;
   try {
     entries = await fs.readdir(currentDir, { withFileTypes: true });
@@ -68,7 +70,7 @@ async function listSkillFilesRecursive(
   }
 
   entries.sort((a, b) => a.name.localeCompare(b.name));
-  const collected: Array<{ rel: string; content: string }> = [];
+  const collected: Array<{ rel: string; content: string; binaryContent?: Buffer }> = [];
 
   for (const entry of entries) {
     const fullPath = path.join(currentDir, entry.name);
@@ -76,16 +78,41 @@ async function listSkillFilesRecursive(
       collected.push(...(await listSkillFilesRecursive(baseDir, fullPath)));
     } else if (entry.isFile()) {
       const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
-      const raw = stripBom(await fs.readFile(fullPath, 'utf8'));
-      collected.push({ rel, content: raw.replace(/\r\n/g, '\n') });
+      const buf = await fs.readFile(fullPath);
+      if (isBinaryBuffer(buf)) {
+        collected.push({ rel, content: '', binaryContent: buf });
+      } else {
+        const raw = stripBom(buf.toString('utf8'));
+        collected.push({ rel, content: raw.replace(/\r\n/g, '\n') });
+      }
     }
   }
 
   return collected;
 }
 
+function normalizeZedServerEntry(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const rec = value as Record<string, unknown>;
+  if (
+    rec.command &&
+    typeof rec.command === 'object' &&
+    !Array.isArray(rec.command)
+  ) {
+    const cmdObj = rec.command as Record<string, unknown>;
+    if (typeof cmdObj.path === 'string') {
+      return {
+        command: cmdObj.path,
+        args: Array.isArray(cmdObj.args) ? cmdObj.args : [],
+        ...(cmdObj.env && typeof cmdObj.env === 'object' ? { env: cmdObj.env } : {}),
+      };
+    }
+  }
+  return value;
+}
+
 function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
-  const servers: Record<string, McpServerConfig> = {};
+  const servers: Record<string, McpServerConfig> = Object.create(null);
   let parsed: unknown;
   try {
     parsed = JSON.parse(stripBom(rawJson));
@@ -95,14 +122,19 @@ function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
 
   if (!parsed || typeof parsed !== 'object') return servers;
   const record = parsed as Record<string, unknown>;
+  const isZedFormat =
+    !record.mcpServers && !record.servers && Boolean(record.context_servers);
   const container =
     (record.mcpServers as Record<string, unknown> | undefined) ??
-    (record.servers as Record<string, unknown> | undefined);
+    (record.servers as Record<string, unknown> | undefined) ??
+    (record.context_servers as Record<string, unknown> | undefined);
 
   if (!container || typeof container !== 'object') return servers;
 
   for (const [name, value] of Object.entries(container)) {
-    const validated = McpServerConfigSchema.safeParse(value);
+    if (RESERVED_MCP_SERVER_NAMES.has(name)) continue;
+    const candidate = isZedFormat ? normalizeZedServerEntry(value) : value;
+    const validated = McpServerConfigSchema.safeParse(candidate);
     if (validated.success) {
       servers[name] = validated.data;
     }
@@ -153,13 +185,52 @@ function countTomlBracketBalance(text: string): number {
   return depth;
 }
 
+function unescapeTomlBasic(rawInner: string): string {
+  let out = '';
+  for (let i = 0; i < rawInner.length; i += 1) {
+    const ch = rawInner[i]!;
+    if (ch === '\\' && i + 1 < rawInner.length) {
+      const next = rawInner[i + 1]!;
+      if (next === '"' || next === '\\') {
+        out += next;
+        i += 1;
+        continue;
+      }
+      if (next === 'n') {
+        out += '\n';
+        i += 1;
+        continue;
+      }
+      if (next === 'r') {
+        out += '\r';
+        i += 1;
+        continue;
+      }
+      if (next === 't') {
+        out += '\t';
+        i += 1;
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function unquoteTomlString(raw: string): string {
   const trimmed = raw.trim();
+  if (trimmed.startsWith('"""')) {
+    return trimmed.length >= 6 && trimmed.endsWith('"""')
+      ? unescapeTomlBasic(trimmed.slice(3, -3).replace(/^\r?\n/, ''))
+      : trimmed;
+  }
+  if (trimmed.startsWith("'''")) {
+    return trimmed.length >= 6 && trimmed.endsWith("'''")
+      ? trimmed.slice(3, -3).replace(/^\r?\n/, '')
+      : trimmed;
+  }
   if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
-    return trimmed
-      .slice(1, -1)
-      .replace(/\\"/g, '"')
-      .replace(/\\\\/g, '\\');
+    return unescapeTomlBasic(trimmed.slice(1, -1));
   }
   if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
     return trimmed.slice(1, -1);
@@ -236,6 +307,7 @@ function extractCodexTomlMcpServers(
   let currentServer: string | null = null;
   let currentSubtable: 'env' | 'headers' | null = null;
   let pendingArray: { key: string; buffer: string } | null = null;
+  let pendingMultiline: { key: string; delim: '"""' | "'''"; buffer: string } | null = null;
 
   const applyEntry = (key: string, rawVal: string): void => {
     if (!currentServer) return;
@@ -272,6 +344,21 @@ function extractCodexTomlMcpServers(
   };
 
   for (const rawLine of cleaned.split('\n')) {
+    if (pendingMultiline !== null) {
+      const cleanRawLine = rawLine.replace(/\r$/, '');
+      const closeIdx = cleanRawLine.indexOf(pendingMultiline.delim);
+      if (closeIdx !== -1) {
+        const tail = cleanRawLine.slice(0, closeIdx);
+        pendingMultiline.buffer += '\n' + tail;
+        const finished = pendingMultiline;
+        pendingMultiline = null;
+        applyEntry(finished.key, `${finished.delim}${finished.buffer}${finished.delim}`);
+      } else {
+        pendingMultiline.buffer += '\n' + cleanRawLine;
+      }
+      continue;
+    }
+
     const line = stripTomlComment(rawLine).trim();
     if (!line) continue;
 
@@ -316,6 +403,15 @@ function extractCodexTomlMcpServers(
     const key = unquoteTomlString(line.slice(0, eqIdx));
     const rawVal = line.slice(eqIdx + 1).trim();
 
+    if (rawVal.startsWith('"""') && !rawVal.slice(3).includes('"""')) {
+      pendingMultiline = { key, delim: '"""', buffer: rawVal.slice(3) };
+      continue;
+    }
+    if (rawVal.startsWith("'''") && !rawVal.slice(3).includes("'''")) {
+      pendingMultiline = { key, delim: "'''", buffer: rawVal.slice(3) };
+      continue;
+    }
+
     if (rawVal.startsWith('[') && countTomlBracketBalance(rawVal) > 0) {
       pendingArray = { key, buffer: rawVal };
       continue;
@@ -324,8 +420,14 @@ function extractCodexTomlMcpServers(
     applyEntry(key, rawVal);
   }
 
-  const servers: Record<string, McpServerConfig> = {};
+  // Drop incomplete server entry if an array or multiline string was left unclosed at EOF
+  if ((pendingArray !== null || pendingMultiline !== null) && currentServer) {
+    drafts.delete(currentServer);
+  }
+
+  const servers: Record<string, McpServerConfig> = Object.create(null);
   for (const [name, candidate] of drafts.entries()) {
+    if (RESERVED_MCP_SERVER_NAMES.has(name)) continue;
     const validated = McpServerConfigSchema.safeParse(candidate);
     if (validated.success) {
       servers[name] = validated.data;
@@ -523,7 +625,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
   const chosenSkillFiles = new Map<
     string,
-    { slug: string; rel: string; content: string; sourceLabel: string }
+    { slug: string; rel: string; content: string; binaryContent?: Buffer; sourceLabel: string }
   >();
 
   for (const { target, relRoot } of skillRootEntries) {
@@ -543,10 +645,12 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       const files = await listSkillFilesRecursive(skillPath, skillPath);
 
       for (const file of files) {
-        if (isGeneratedByDotai(file.content)) continue;
-        const cleanContent = /\.(md|mdc)$/i.test(file.rel)
-          ? stripMarkdownBanner(file.content)
-          : file.content;
+        if (!file.binaryContent && isGeneratedByDotai(file.content)) continue;
+        const cleanContent = file.binaryContent
+          ? ''
+          : /\.(md|mdc)$/i.test(file.rel)
+            ? stripMarkdownBanner(file.content)
+            : file.content;
         const key = `${slug}/${file.rel}`;
         const incomingSource = `${relRoot}/${dirEntry.name}/${file.rel}`;
 
@@ -556,11 +660,16 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
             slug,
             rel: file.rel,
             content: cleanContent,
+            binaryContent: file.binaryContent,
             sourceLabel: incomingSource,
           });
-        } else if (prev.content !== cleanContent) {
-          result.skillConflicts.push(key);
+        } else if (
+          prev.binaryContent || file.binaryContent
+            ? !(prev.binaryContent && file.binaryContent && prev.binaryContent.equals(file.binaryContent))
+            : prev.content !== cleanContent
+        ) {
           if (options.resolveSkillConflict) {
+            result.skillConflicts.push(key);
             const decision = await options.resolveSkillConflict({
               slug,
               fileRelativePath: file.rel,
@@ -572,9 +681,20 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
                 slug,
                 rel: file.rel,
                 content: cleanContent,
+                binaryContent: file.binaryContent,
                 sourceLabel: incomingSource,
               });
             }
+          } else if (force) {
+            chosenSkillFiles.set(key, {
+              slug,
+              rel: file.rel,
+              content: cleanContent,
+              binaryContent: file.binaryContent,
+              sourceLabel: incomingSource,
+            });
+          } else {
+            result.skillConflicts.push(key);
           }
         }
       }
@@ -583,6 +703,40 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
   for (const [key, item] of chosenSkillFiles.entries()) {
     const destPath = path.join(skillsDir, item.slug, ...item.rel.split('/'));
+    if (item.binaryContent) {
+      let existingBuf: Buffer | null = null;
+      try {
+        existingBuf = await fs.readFile(destPath);
+      } catch {
+        existingBuf = null;
+      }
+      if (existingBuf !== null && existingBuf.equals(item.binaryContent)) {
+        continue;
+      }
+      if (existingBuf !== null && !force) {
+        if (!result.skillConflicts.includes(key)) {
+          result.skillConflicts.push(key);
+        }
+        if (options.resolveSkillConflict) {
+          const decision = await options.resolveSkillConflict({
+            slug: item.slug,
+            fileRelativePath: item.rel,
+            existingSource: `${DOTAI_DIR_NAME}/skills/${key}`,
+            incomingSource: item.sourceLabel,
+          });
+          if (decision === 'keep-existing') {
+            continue;
+          }
+        } else {
+          continue;
+        }
+      }
+      await fs.mkdir(path.dirname(destPath), { recursive: true });
+      await fs.writeFile(destPath, item.binaryContent);
+      result.importedSkills.push(`${DOTAI_DIR_NAME}/skills/${key}`);
+      continue;
+    }
+
     const existingRaw = await readIfExists(destPath);
     const existingNormalized = existingRaw
       ? existingRaw.replace(/\r\n/g, '\n')
@@ -630,7 +784,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   }
   const mergedServers: Record<string, McpServerConfig> = existingMcpRaw
     ? extractMcpServers(existingMcpRaw)
-    : {};
+    : Object.create(null);
 
   const mcpSourceEntries: Array<{ target: TargetName; rel: string }> = isGlobal
     ? [
@@ -649,6 +803,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'antigravity', rel: '.agent/mcp.json' },
         { target: 'windsurf', rel: '.windsurf/mcp.json' },
         { target: 'cline', rel: '.cline/mcp.json' },
+        { target: 'zed', rel: '.zed/settings.json' },
       ];
 
   for (const { target, rel } of mcpSourceEntries) {
@@ -659,7 +814,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       ? extractCodexTomlMcpServers(raw)
       : extractMcpServers(raw);
     for (const [name, config] of Object.entries(found)) {
-      if (force || !(name in mergedServers)) {
+      if (force || !Object.prototype.hasOwnProperty.call(mergedServers, name)) {
         mergedServers[name] = config;
         if (!result.importedServers.includes(name)) {
           result.importedServers.push(name);

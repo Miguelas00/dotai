@@ -1,4 +1,6 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
+import fsSync from 'node:fs';
+import path from 'node:path';
 import {
   isHttpMcpServer,
   type McpConfig,
@@ -9,6 +11,7 @@ import {
 export interface McpProbeOptions {
   timeoutMs?: number;
   includeDisabled?: boolean;
+  cwd?: string;
 }
 
 export interface McpProbeServerResult {
@@ -91,7 +94,98 @@ function summarizeTools(
 function sanitizeErrorMessage(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
   // Strip any accidental URL credentials if fetch error includes URL
-  return msg.replace(/https?:\/\/[^@\s]+@/gi, 'https://***@').slice(0, 240);
+  return msg.replace(/(https?:\/\/)[^@\s]+@/gi, '$1***@').slice(0, 240);
+}
+
+const WIN_CMD_META_REGEX = /[&|<>^%\r\n!]/;
+
+function quoteCmdToken(arg: string): string {
+  if (arg.length === 0) return '""';
+  if (!/[\s"]/.test(arg)) return arg;
+  return `"${arg.replace(/"/g, '\\"')}"`;
+}
+
+function isExistingFile(filePath: string): boolean {
+  try {
+    return fsSync.statSync(filePath).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function findExecutableOnWindows(command: string, cwd?: string): string | null {
+  const hasSep = command.includes('\\') || command.includes('/');
+  const hasExt = path.extname(command).length > 0;
+  const exts = hasExt ? [''] : ['.exe', '.cmd', '.bat', ''];
+
+  if (hasSep) {
+    const base = path.isAbsolute(command)
+      ? command
+      : path.resolve(cwd ?? process.cwd(), command);
+    for (const ext of exts) {
+      const candidate = `${base}${ext}`;
+      if (isExistingFile(candidate)) return candidate;
+    }
+    return null;
+  }
+
+  const pathEnv = process.env.PATH || process.env.Path || '';
+  const dirs = pathEnv.split(path.delimiter).filter(Boolean);
+  for (const dir of dirs) {
+    for (const ext of exts) {
+      const candidate = path.join(dir, `${command}${ext}`);
+      if (isExistingFile(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+function resolveSpawnInvocation(
+  command: string,
+  args: string[],
+  cwd?: string,
+): { command: string; args: string[]; windowsVerbatimArguments?: boolean } {
+  if (process.platform !== 'win32') {
+    return { command, args };
+  }
+
+  const resolved = findExecutableOnWindows(command, cwd) ?? command;
+  const lower = resolved.toLowerCase();
+  if (!lower.endsWith('.cmd') && !lower.endsWith('.bat')) {
+    return { command: resolved, args };
+  }
+
+  // Prefer invoking Node's bundled npm/npx CLI scripts directly with process.execPath (no cmd.exe needed)
+  const baseName = path.basename(lower, path.extname(lower));
+  if (baseName === 'npx' || baseName === 'npm') {
+    const dir = path.dirname(resolved);
+    const cliCandidate = path.join(
+      dir,
+      'node_modules',
+      'npm',
+      'bin',
+      `${baseName}-cli.js`,
+    );
+    if (isExistingFile(cliCandidate)) {
+      return {
+        command: process.execPath,
+        args: [cliCandidate, ...args],
+      };
+    }
+  }
+
+  if (WIN_CMD_META_REGEX.test(resolved) || args.some((a) => WIN_CMD_META_REGEX.test(a))) {
+    throw new Error(
+      `Refusing to execute Windows batch command with unsafe shell characters: "${command}".`,
+    );
+  }
+
+  const cmdLine = [quoteCmdToken(resolved), ...args.map(quoteCmdToken)].join(' ');
+  return {
+    command: process.env.ComSpec || 'cmd.exe',
+    args: ['/d', '/s', '/c', `"${cmdLine}"`],
+    windowsVerbatimArguments: true,
+  };
 }
 
 class StdoutRpcReader {
@@ -162,6 +256,7 @@ async function probeStdioServer(
   serverName: string,
   server: McpStdioServer,
   timeoutMs: number,
+  cwd?: string,
 ): Promise<McpProbeServerResult> {
   const startedAt = Date.now();
   const childEnv: NodeJS.ProcessEnv = { ...process.env };
@@ -204,8 +299,11 @@ async function probeStdioServer(
       }, timeoutMs);
 
       try {
-        child = spawn(server.command, server.args, {
+        const invocation = resolveSpawnInvocation(server.command, server.args, cwd);
+        child = spawn(invocation.command, invocation.args, {
           shell: false,
+          cwd: cwd ?? process.cwd(),
+          windowsVerbatimArguments: invocation.windowsVerbatimArguments,
           stdio: ['pipe', 'pipe', 'pipe'],
           env: childEnv,
         });
@@ -540,7 +638,9 @@ export async function probeMcpServers(
     if (isHttpMcpServer(config)) {
       serverResults.push(await probeHttpServer(name, config, timeoutMs));
     } else {
-      serverResults.push(await probeStdioServer(name, config, timeoutMs));
+      serverResults.push(
+        await probeStdioServer(name, config, timeoutMs, options?.cwd),
+      );
     }
   }
 

@@ -102,6 +102,8 @@ export function renderUiHtml(options: RenderUiOptions): string {
       align-items: baseline;
       gap: 10px;
       flex-wrap: wrap;
+      min-width: 0;
+      max-width: 100%;
     }
     .brand h1 {
       margin: 0;
@@ -120,10 +122,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
       color: var(--fg-secondary);
       padding-left: 10px;
       border-left: 1px solid var(--border);
-      max-width: 380px;
+      max-width: min(380px, 100%);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
+      min-width: 0;
     }
     .controls {
       display: flex;
@@ -285,6 +288,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
       border: 1px solid var(--border);
       border-radius: 8px;
       margin-bottom: 16px;
+      min-width: 0;
     }
     .toolbar-row {
       display: flex;
@@ -354,6 +358,27 @@ export function renderUiHtml(options: RenderUiOptions): string {
     }
     @media (max-width: 900px) {
       .main-grid { grid-template-columns: 1fr; }
+    }
+    .main-grid > * { min-width: 0; }
+    @media (max-width: 640px) {
+      .wrap { padding: 14px 12px 44px; }
+      .path-text {
+        border-left: 0;
+        padding-left: 0;
+        width: 100%;
+        max-width: 100%;
+      }
+      .panel-head { flex-wrap: wrap; }
+      .list-row { flex-wrap: wrap; align-items: flex-start; }
+      .tool-left { width: 100%; }
+      .tool-right {
+        width: 100%;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+        padding-left: 24px;
+      }
+      .tool-path { max-width: 100%; }
+      .tabs { overflow-x: auto; gap: 14px; }
     }
     .panel-head {
       display: flex;
@@ -541,7 +566,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
     .asset-grid {
       padding: 16px;
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
       gap: 12px;
     }
     .asset-card {
@@ -576,8 +601,8 @@ export function renderUiHtml(options: RenderUiOptions): string {
       border-radius: 5px;
       padding: 8px;
       max-height: 96px;
-      overflow: hidden;
-      white-space: pre-wrap;
+      overflow: auto;
+      white-space: pre;
     }
     .rule-editor {
       width: 100%;
@@ -693,6 +718,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
           <button id="importBtn" class="btn" type="button" data-i18n="importBtn">Import Detected</button>
           <button id="lockBtn" class="btn" type="button" data-i18n="lockBtn">Lock Configs</button>
           <button id="initBtn" class="btn" type="button" data-i18n="initBtn">Initialize .dotai/</button>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;margin-left:4px;"><input id="syncOverwriteChk" type="checkbox" /> <span data-i18n="syncOverwriteLabel">Overwrite conflicts</span></label>
         </div>
       </div>
       <div class="toolbar-row">
@@ -776,7 +802,9 @@ export function renderUiHtml(options: RenderUiOptions): string {
           scopeGlobal: 'Global',
           refresh: 'Refresh',
           secretBannerTitle: 'Safe Sync blocked writing: hardcoded secrets detected in MCP config',
-          secretBannerHint: 'Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing.',
+          secretBannerHint: 'Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing or migrating.',
+          migrateBlockedHint: 'Resolve the Safe Sync alert above before syncing or migrating.',
+          noTargetsSelectedHint: 'Select at least one AI tool to sync.',
           unicodeBannerTitle: 'Safe Sync blocked writing: hidden Unicode prompt-injection characters detected',
           stripUnicodeBtn: 'Strip Hidden Unicode (Auto-Fix)',
           lockBannerTitle: 'Safe Sync blocked writing: MCP or skill changes differ from .dotai/lock.json',
@@ -826,6 +854,17 @@ export function renderUiHtml(options: RenderUiOptions): string {
           fileWordN: 'files',
           toolWord1: 'tool',
           toolWordN: 'tools',
+          syncOverwriteLabel: 'Overwrite conflicts',
+          toastSavedRule: 'Saved {slug}.md',
+          toastSavedMcp: 'Saved MCP server: {name}',
+          toastMcpToggled: '{name}: {state}',
+          stateEnabled: 'enabled',
+          stateDisabled: 'disabled',
+          toastProbeSummary: 'MCP probe: {tools}, ~{tok} tok',
+          toastInvalidJson: 'Invalid JSON: ',
+          lockChangeAdded: 'added',
+          lockChangeModified: 'modified',
+          lockChangeRemoved: 'removed',
           mcpTaxWarn: 'MCP Token Tax: {count} active MCP servers inject schemas into every prompt. Disable unused ones to save context.',
           ignoreHelp: 'Synced to .cursorignore, .clineignore, and .codeiumignore. Note: ignore files filter AI context and do not replace OS sandboxing.',
           noIssues: 'No issues found. Clean context, no secrets, no broken paths.',
@@ -836,14 +875,23 @@ export function renderUiHtml(options: RenderUiOptions): string {
           conflict: 'Conflict',
           unsupportedGlobal: 'Project-only',
           noAssets: 'No items in this tab.',
-          diffEmpty: 'Everything is in sync. No pending diffs.'
+          diffEmpty: 'Everything is in sync. No pending diffs.',
+          toastInit: 'Initialized: {n} file(s) created.',
+          toastImport: 'Imported {r} rule(s), {s} skill file(s), {m} MCP server(s).',
+          toastSync: 'Synced: {c} changed, {u} unchanged',
+          toastFix: 'Auto-Fix applied {n} fix(es)',
+          toastLock: 'Locked {m} MCP(s) and {s} skill file(s).',
+          toastMigrate: '{from} -> {to}: imported {r}R/{s}S/{m}M, wrote {c} file(s)',
+          toastConflictSuffix: ' ({n} conflict(s) skipped)'
         },
         es: {
           scopeProject: 'Proyecto',
           scopeGlobal: 'Global',
           refresh: 'Actualizar',
           secretBannerTitle: 'Safe Sync bloqueó la escritura: hay secretos en la config MCP',
-          secretBannerHint: 'Sustituye los tokens reales por \${ENV_VAR} en .dotai/mcp.json antes de sincronizar.',
+          secretBannerHint: 'Sustituye los tokens reales por \${ENV_VAR} en .dotai/mcp.json antes de sincronizar o migrar.',
+          migrateBlockedHint: 'Resuelve la alerta de Safe Sync superior antes de sincronizar o migrar.',
+          noTargetsSelectedHint: 'Selecciona al menos una herramienta de IA para sincronizar.',
           unicodeBannerTitle: 'Safe Sync bloqueó la escritura: se detectó Unicode oculto en reglas o skills',
           stripUnicodeBtn: 'Limpiar Unicode oculto (Auto-Fix)',
           lockBannerTitle: 'Safe Sync bloqueó la escritura: hay cambios frente a .dotai/lock.json',
@@ -893,6 +941,17 @@ export function renderUiHtml(options: RenderUiOptions): string {
           fileWordN: 'archivos',
           toolWord1: 'herramienta',
           toolWordN: 'herramientas',
+          syncOverwriteLabel: 'Sobrescribir conflictos',
+          toastSavedRule: 'Guardado {slug}.md',
+          toastSavedMcp: 'Servidor MCP guardado: {name}',
+          toastMcpToggled: '{name}: {state}',
+          stateEnabled: 'activado',
+          stateDisabled: 'desactivado',
+          toastProbeSummary: 'Prueba MCP: {tools}, ~{tok} tok',
+          toastInvalidJson: 'JSON inválido: ',
+          lockChangeAdded: 'añadido',
+          lockChangeModified: 'modificado',
+          lockChangeRemoved: 'eliminado',
           mcpTaxWarn: 'Aviso MCP: {count} servidores activos cargan esquemas en cada chat. Desactiva los que no uses.',
           ignoreHelp: 'Sincronizado a .cursorignore, .clineignore y .codeiumignore. Filtra el contexto de la IA; no sustituye al sandbox del SO.',
           noIssues: 'Todo limpio. Sin secretos, sin rutas rotas y presupuesto saludable.',
@@ -903,7 +962,14 @@ export function renderUiHtml(options: RenderUiOptions): string {
           conflict: 'Conflicto',
           unsupportedGlobal: 'Solo proyecto',
           noAssets: 'No hay elementos en esta pestaña.',
-          diffEmpty: 'Todo está al día. No hay cambios pendientes.'
+          diffEmpty: 'Todo está al día. No hay cambios pendientes.',
+          toastInit: 'Inicializado: {n} archivo(s) creados.',
+          toastImport: 'Importado: {r} regla(s), {s} archivo(s) de skill, {m} servidor(es) MCP.',
+          toastSync: 'Sincronizado: {c} cambiados, {u} sin cambios',
+          toastFix: 'Corregir aplicó {n} corrección(es)',
+          toastLock: 'Bloqueados {m} MCP(s) y {s} archivo(s) de skill.',
+          toastMigrate: '{from} -> {to}: importado {r}R/{s}S/{m}M, escritos {c} archivo(s)',
+          toastConflictSuffix: ' ({n} conflicto(s) omitidos)'
         }
       };
 
@@ -922,7 +988,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
 
       function applyTheme() {
         document.documentElement.setAttribute('data-theme', currentTheme);
-        document.getElementById('themeToggleBtn').textContent = currentTheme === 'dark' ? '☀' : '◐';
+        document.getElementById('themeToggleBtn').textContent = currentTheme === 'dark' ? '☀' : '☾';
       }
 
       function applyI18n() {
@@ -941,6 +1007,36 @@ export function renderUiHtml(options: RenderUiOptions): string {
 
       function fmtUnit(count, key1, keyN) {
         return count + ' ' + t(count === 1 ? key1 : keyN);
+      }
+
+      function localizeLockChange(change) {
+        if (change === 'added') return t('lockChangeAdded');
+        if (change === 'modified') return t('lockChangeModified');
+        if (change === 'removed') return t('lockChangeRemoved');
+        return change;
+      }
+
+      function localizeFindingMessage(f) {
+        if (currentLang !== 'es' || !f || !f.code) return (f && f.message) || '';
+        var map = {
+          'mcp-hardcoded-secret': 'Este servidor MCP contiene un secreto o credencial codificada. Sustitúyelo por \${ENV_VAR}.',
+          'mcp-unpinned-package': 'Este paquete npx/bunx no tiene versión fijada (@x.y.z). Fija una versión concreta para evitar cambios inesperados.',
+          'mcp-dangerous-shell': 'Este comando MCP ejecuta un intérprete de shell en línea. Usa un binario directo sin envoltorio de shell.',
+          'ignore-missing-env': '.dotai/ignore no excluye ".env" / ".env.*". Pulsa "Corregir" para añadirlo.',
+          'hidden-unicode': 'Se detectaron caracteres Unicode ocultos o bidireccionales que podrían ocultar instrucciones.',
+          'lockfile-drift': 'La configuración cambió respecto a .dotai/lock.json. Revisa los cambios y actualiza el lockfile.',
+          'broken-path': 'Una ruta referenciada en esta instrucción no existe en el proyecto.',
+          'broken-script': 'Un script o archivo referenciado en esta skill no se encontró o es inválido.',
+          'unclosed-frontmatter': 'El bloque YAML frontmatter (---) no está cerrado correctamente.',
+          'skill-missing-frontmatter': 'La skill necesita frontmatter YAML con "name" y "description" no vacíos.',
+          'empty-rule': 'Esta regla está vacía o no contiene instrucciones útiles.',
+          'always-apply-tax': 'alwaysApply: true inyecta esta regla en cada conversación; considera acotarla con globs.',
+          'over-emphasis': 'Exceso de MAYÚSCULAS o énfasis agresivo; suele empeorar el cumplimiento frente a reglas claras.',
+          'target-line-limit': 'La regla supera las líneas recomendadas para este destino.',
+          'codex-byte-limit': 'Las instrucciones generadas superan el límite de tamaño recomendado para Codex.',
+          'skill-line-limit': 'El archivo SKILL.md es muy largo; mueve el detalle adicional a references/ o scripts/.'
+        };
+        return map[f.code] || f.message;
       }
 
       function clearToasts() {
@@ -1015,13 +1111,24 @@ export function renderUiHtml(options: RenderUiOptions): string {
         document.getElementById('kpiAssets').textContent = state.rules.length + 'R · ' + state.skills.length + 'S · ' + mcpCount + 'M';
         document.getElementById('kpiAssetsSub').textContent = state.initialized ? '.dotai/' : '—';
 
-        var maxBudget = state.audit.budgets.reduce(function (acc, b) {
-          return b.estimatedTokens > acc ? b.estimatedTokens : acc;
-        }, 0);
-        document.getElementById('kpiTokens').textContent = state.initialized ? ('~' + maxBudget) : '--';
-        document.getElementById('kpiTokensSub').textContent = state.audit.budgets.length > 0
-          ? fmtUnit(state.audit.budgets.length, 'targetsWord1', 'targetsWordN')
-          : '—';
+        if (Object.keys(selectedTargets).length === 0) {
+          state.configTargets.forEach(function (tg) { selectedTargets[tg] = true; });
+        }
+
+        function updateContextBudgetKpi() {
+          var checked = getCheckedTargets();
+          var relevant = checked.length > 0
+            ? state.audit.budgets.filter(function (b) { return checked.indexOf(b.target) !== -1; })
+            : [];
+          var maxBudget = relevant.reduce(function (acc, b) {
+            return b.estimatedTokens > acc ? b.estimatedTokens : acc;
+          }, 0);
+          document.getElementById('kpiTokens').textContent = state.initialized ? ('~' + maxBudget) : '--';
+          document.getElementById('kpiTokensSub').textContent = relevant.length > 0
+            ? fmtUnit(relevant.length, 'targetsWord1', 'targetsWordN')
+            : '—';
+        }
+        updateContextBudgetKpi();
         document.getElementById('kpiIntegritySub').textContent = state.initialized ? '.dotai/lock.json' : '—';
 
         var banner = document.getElementById('secretBanner');
@@ -1075,17 +1182,31 @@ export function renderUiHtml(options: RenderUiOptions): string {
         if (state.sync.blockedByLockDrift && state.sync.lockDrift && state.sync.lockDrift.length > 0) {
           lockBanner.classList.add('show');
           lockItems.innerHTML = state.sync.lockDrift.map(function (d) {
-            return '<div class="alert-item">• [' + esc(d.kind) + '] ' + esc(d.id) + ' (' + esc(d.change) + ')</div>';
+            return '<div class="alert-item">• [' + esc(d.kind) + '] ' + esc(d.id) + ' (' + esc(localizeLockChange(d.change)) + ')</div>';
           }).join('');
         } else {
           lockBanner.classList.remove('show');
           lockItems.innerHTML = '';
         }
 
+        var isSyncBlocked = Boolean(
+          state.sync.blockedBySecrets ||
+          state.sync.blockedByUnicode ||
+          state.sync.blockedByLockDrift
+        );
+        function updateSyncActionButtons() {
+          var checkedCount = getCheckedTargets().length;
+          document.getElementById('syncBtn').disabled = !state.initialized || isSyncBlocked || checkedCount === 0;
+          document.getElementById('diffBtn').disabled = !state.initialized || checkedCount === 0;
+          document.getElementById('syncBtn').title = isSyncBlocked
+            ? t('migrateBlockedHint')
+            : (checkedCount === 0 ? t('noTargetsSelectedHint') : '');
+        }
         document.getElementById('lockBtn').disabled = !state.initialized;
         document.getElementById('initBtn').disabled = state.initialized;
-        document.getElementById('syncBtn').disabled = !state.initialized;
-        document.getElementById('diffBtn').disabled = !state.initialized;
+        document.getElementById('migrateBtn').disabled = isSyncBlocked;
+        document.getElementById('migrateBtn').title = isSyncBlocked ? t('migrateBlockedHint') : '';
+        updateSyncActionButtons();
 
         var supportedTools = state.tools.filter(function (x) { return x.supportedInScope; });
         var fromSel = document.getElementById('migrateFrom');
@@ -1120,8 +1241,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
 
         var filesByTarget = {};
         state.sync.files.forEach(function (f) {
-          if (!filesByTarget[f.target]) filesByTarget[f.target] = [];
-          filesByTarget[f.target].push(f);
+          var related = [f.target].concat(f.sharedTargets || []);
+          related.forEach(function (tg) {
+            if (!filesByTarget[tg]) filesByTarget[tg] = [];
+            filesByTarget[tg].push(f);
+          });
         });
 
         var toolsHtml = state.tools.map(function (tool) {
@@ -1160,6 +1284,8 @@ export function renderUiHtml(options: RenderUiOptions): string {
           chks[j].addEventListener('change', function (e) {
             var tg = e.target.getAttribute('data-target');
             if (tg) selectedTargets[tg] = e.target.checked;
+            updateContextBudgetKpi();
+            updateSyncActionButtons();
           });
         }
 
@@ -1176,7 +1302,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
               '<div class="finding-meta"><span class="tag ' + cls + '">' + esc(f.severity) + '</span>' +
               '<span class="finding-file">' + esc(f.file) + '</span>' +
               '<span class="finding-code">' + esc(f.code) + '</span></div>' +
-              '<div class="finding-msg">' + esc(f.message) + '</div></div>';
+              '<div class="finding-msg">' + esc(localizeFindingMessage(f)) + '</div></div>';
           }).join('');
         }
 
@@ -1236,7 +1362,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
               try {
                 await apiPost('/api/rule/save', { scope: currentScope, slug: slug, content: txt.value });
                 editingSlug = null;
-                showToast('actionToast', 'Saved ' + slug + '.md', false);
+                showToast('actionToast', t('toastSavedRule').replace('{slug}', slug), false);
                 await loadState();
               } catch (err) {
                 showToast('actionToast', err.message, true);
@@ -1269,7 +1395,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
           if (mcpProbeReport) {
             var rows = mcpProbeReport.servers.map(function (ps) {
               var detail = ps.status === 'ok'
-                ? (ps.toolCount + ' tool(s) · ~' + ps.estimatedTokens + ' tok (' + ps.durationMs + 'ms)')
+                ? (fmtUnit(ps.toolCount, 'toolWord1', 'toolWordN') + ' · ~' + ps.estimatedTokens + ' tok (' + ps.durationMs + 'ms)')
                 : (ps.status + ': ' + (ps.error || ''));
               return '<div class="asset-sub" style="margin:3px 0;">• <b>' + esc(ps.server) + '</b> [' + esc(ps.transport) + '] — ' + esc(detail) + '</div>';
             }).join('');
@@ -1277,7 +1403,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
               return '<div class="asset-sub" style="color:var(--amber);margin:3px 0;">! ' + esc(w.message) + '</div>';
             }).join('');
             probeSummaryHtml = '<div class="asset-card" style="grid-column:1 / -1;">' +
-              '<div class="asset-head"><div class="asset-title">' + esc(t('probeSummaryTitle')) + ': ' + mcpProbeReport.totalTools + ' tool(s) · ~' + mcpProbeReport.totalEstimatedTokens + ' tok</div></div>' +
+              '<div class="asset-head"><div class="asset-title">' + esc(t('probeSummaryTitle')) + ': ' + esc(fmtUnit(mcpProbeReport.totalTools, 'toolWord1', 'toolWordN')) + ' · ~' + mcpProbeReport.totalEstimatedTokens + ' tok</div></div>' +
               rows + warnRows + '</div>';
           }
 
@@ -1355,13 +1481,13 @@ export function renderUiHtml(options: RenderUiOptions): string {
               try {
                 parsedCfg = JSON.parse(txt.value);
               } catch (parseErr) {
-                showToast('actionToast', 'Invalid JSON: ' + parseErr.message, true);
+                showToast('actionToast', t('toastInvalidJson') + parseErr.message, true);
                 return;
               }
               try {
                 await apiPost('/api/mcp/save', { scope: currentScope, serverName: serverName, config: parsedCfg });
                 editingMcpName = null;
-                showToast('actionToast', 'Saved MCP server: ' + serverName, false);
+                showToast('actionToast', t('toastSavedMcp').replace('{name}', serverName), false);
                 await loadState();
               } catch (err) {
                 showToast('actionToast', err.message, true);
@@ -1376,7 +1502,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
               renderAssets();
               try {
                 mcpProbeReport = await apiPost('/api/mcp/probe', { scope: currentScope });
-                showToast('actionToast', 'MCP probe: ' + mcpProbeReport.totalTools + ' tool(s), ~' + mcpProbeReport.totalEstimatedTokens + ' tok.', false);
+                showToast('actionToast', t('toastProbeSummary').replace('{tools}', fmtUnit(mcpProbeReport.totalTools, 'toolWord1', 'toolWordN')).replace('{tok}', String(mcpProbeReport.totalEstimatedTokens)), false);
               } catch (err) {
                 showToast('actionToast', err.message, true);
               } finally {
@@ -1398,7 +1524,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
                   serverName: serverName,
                   disabled: nextDisabled
                 });
-                showToast('actionToast', serverName + ': ' + (nextDisabled ? 'disabled' : 'enabled'), false);
+                showToast('actionToast', t('toastMcpToggled').replace('{name}', serverName).replace('{state}', t(nextDisabled ? 'stateDisabled' : 'stateEnabled')), false);
                 await loadState();
               } catch (err) {
                 showToast('actionToast', err.message, true);
@@ -1459,10 +1585,12 @@ export function renderUiHtml(options: RenderUiOptions): string {
       });
       document.getElementById('langEnBtn').addEventListener('click', function () {
         currentLang = 'en';
+        clearToasts();
         renderState();
       });
       document.getElementById('langEsBtn').addEventListener('click', function () {
         currentLang = 'es';
+        clearToasts();
         renderState();
       });
       document.getElementById('themeToggleBtn').addEventListener('click', function () {
@@ -1486,7 +1614,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
       document.getElementById('initBtn').addEventListener('click', async function () {
         try {
           var res = await apiPost('/api/init', { scope: currentScope });
-          showToast('actionToast', 'Initialized: ' + res.created.length + ' file(s) created.', false);
+          showToast('actionToast', t('toastInit').replace('{n}', String(res.created.length)), false);
           await loadState();
         } catch (err) {
           showToast('actionToast', err.message, true);
@@ -1496,7 +1624,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
       document.getElementById('importBtn').addEventListener('click', async function () {
         try {
           var res = await apiPost('/api/import', { scope: currentScope });
-          showToast('actionToast', 'Imported ' + res.importedRules.length + ' rule(s), ' + res.importedSkills.length + ' skill file(s), ' + res.importedServers.length + ' MCP server(s).', false);
+          var msg = t('toastImport')
+            .replace('{r}', String(res.importedRules.length))
+            .replace('{s}', String(res.importedSkills.length))
+            .replace('{m}', String(res.importedServers.length));
+          showToast('actionToast', msg, false);
           await loadState();
         } catch (err) {
           showToast('actionToast', err.message, true);
@@ -1506,9 +1638,20 @@ export function renderUiHtml(options: RenderUiOptions): string {
       document.getElementById('syncBtn').addEventListener('click', async function () {
         try {
           var targets = getCheckedTargets();
-          var res = await apiPost('/api/sync', { scope: currentScope, targets: targets, onConflict: 'skip' });
-          var changed = res.files.filter(function (f) { return f.status !== 'unchanged'; }).length;
-          showToast('actionToast', 'Synced: ' + changed + ' changed, ' + (res.files.length - changed) + ' unchanged.', false);
+          if (targets.length === 0) {
+            showToast('actionToast', t('noTargetsSelectedHint'), true);
+            return;
+          }
+          var overwriteChk = document.getElementById('syncOverwriteChk');
+          var onConflict = overwriteChk && overwriteChk.checked ? 'overwrite' : 'skip';
+          var res = await apiPost('/api/sync', { scope: currentScope, targets: targets, onConflict: onConflict });
+          var conflicts = res.files.filter(function (f) { return f.status === 'conflict'; }).length;
+          var changed = res.files.filter(function (f) { return f.status !== 'unchanged' && f.status !== 'conflict'; }).length;
+          var msg = t('toastSync')
+            .replace('{c}', String(changed))
+            .replace('{u}', String(res.files.length - changed - conflicts))
+            + (conflicts > 0 ? t('toastConflictSuffix').replace('{n}', String(conflicts)) : '');
+          showToast('actionToast', msg, conflicts > 0 && changed === 0);
           await loadState();
         } catch (err) {
           showToast('actionToast', err.message, true);
@@ -1554,8 +1697,15 @@ export function renderUiHtml(options: RenderUiOptions): string {
           });
           var changed = res.sync.files.filter(function (f) { return f.status !== 'unchanged' && f.status !== 'conflict'; }).length;
           var conflicts = res.sync.files.filter(function (f) { return f.status === 'conflict'; }).length;
-          var suffix = conflicts > 0 ? (', ' + conflicts + ' skipped (conflict)') : '';
-          showToast('migrateToast', from + ' -> ' + to + ': imported ' + res.imported.importedRules.length + 'R/' + res.imported.importedSkills.length + 'S/' + res.imported.importedServers.length + 'M, wrote ' + changed + ' file(s)' + suffix + '.', false);
+          var suffix = conflicts > 0 ? t('toastConflictSuffix').replace('{n}', String(conflicts)) : '';
+          var msg = t('toastMigrate')
+            .replace('{from}', from)
+            .replace('{to}', to)
+            .replace('{r}', String(res.imported.importedRules.length))
+            .replace('{s}', String(res.imported.importedSkills.length))
+            .replace('{m}', String(res.imported.importedServers.length))
+            .replace('{c}', String(changed)) + suffix + '.';
+          showToast('migrateToast', msg, false);
           await loadState();
         } catch (err) {
           showToast('migrateToast', err.message, true);
@@ -1568,7 +1718,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
           var res = await apiPost('/api/fix', { scope: currentScope });
           var applied = res.fixesApplied || [];
           var detail = applied.length > 0 ? (': ' + applied.join('; ')) : '';
-          showToast('actionToast', 'Auto-Fix applied ' + applied.length + ' fix(es)' + detail + '.', false);
+          showToast('actionToast', t('toastFix').replace('{n}', String(applied.length)) + detail + '.', false);
           await loadState();
         } catch (err) {
           showToast('actionToast', err.message, true);
@@ -1578,7 +1728,10 @@ export function renderUiHtml(options: RenderUiOptions): string {
       async function runUpdateLock() {
         try {
           var res = await apiPost('/api/lock', { scope: currentScope });
-          showToast('actionToast', 'Locked ' + res.trackedServers + ' MCP(s) and ' + res.trackedSkills + ' skill file(s).', false);
+          var msg = t('toastLock')
+            .replace('{m}', String(res.trackedServers))
+            .replace('{s}', String(res.trackedSkills));
+          showToast('actionToast', msg, false);
           await loadState();
         } catch (err) {
           showToast('actionToast', err.message, true);

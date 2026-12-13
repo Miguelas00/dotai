@@ -16,10 +16,9 @@ import {
 } from './core/prompt.js';
 import { redactSecretsInText } from './core/secrets.js';
 import {
+  parseTargetsOption,
   SUPPORTED_TARGETS,
-  TargetNameSchema,
   type SyncScope,
-  type TargetName,
 } from './types.js';
 
 function resolveRootDir(opts: { dir?: string; global?: boolean }): {
@@ -37,28 +36,6 @@ const CONFLICT_POLICIES: ConflictPolicy[] = [
   'skip',
   'fail',
 ];
-
-function parseTargetsOption(value?: string): TargetName[] | undefined {
-  if (!value) return undefined;
-  const parts = value
-    .split(',')
-    .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
-
-  const targets: TargetName[] = [];
-  for (const part of parts) {
-    const parsed = TargetNameSchema.safeParse(part);
-    if (!parsed.success) {
-      throw new Error(
-        `Unknown target "${part}". Supported targets: ${SUPPORTED_TARGETS.join(', ')}`,
-      );
-    }
-    if (!targets.includes(parsed.data)) {
-      targets.push(parsed.data);
-    }
-  }
-  return targets;
-}
 
 function parseConflictPolicy(value?: string): ConflictPolicy {
   if (!value) {
@@ -80,7 +57,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.9.3');
+  .version('0.9.4');
 
 program
   .command('init')
@@ -166,7 +143,7 @@ program
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
-      const targets = parseTargetsOption(opts.target);
+      const targets = parseTargetsOption(opts.target, scope);
       const onConflict = parseConflictPolicy(opts.onConflict);
       const result = await runSync({
         rootDir,
@@ -185,7 +162,6 @@ program
 
       if (
         !opts.dryRun &&
-        !opts.check &&
         (result.blockedBySecrets ||
           result.blockedByUnicode ||
           result.blockedByLockDrift)
@@ -323,7 +299,7 @@ program
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
-      const targets = parseTargetsOption(opts.target);
+      const targets = parseTargetsOption(opts.target, scope);
       const result = await runSync({
         rootDir,
         targets,
@@ -351,6 +327,16 @@ program
       console.log(
         `\n${pc.bold(pc.cyan(item.file.relativePath))} ${statusColor(`(${item.status})`)}`,
       );
+      if (item.file.binaryContent) {
+        if (item.status === 'created') {
+          console.log(pc.green(`+ Binary file created (${item.file.binaryContent.length} bytes)`));
+        } else if (item.status === 'deleted') {
+          console.log(pc.red(`- Binary file deleted (${item.file.binaryContent.length} bytes)`));
+        } else {
+          console.log(pc.yellow(`~ Binary file differs (${item.file.binaryContent.length} bytes)`));
+        }
+        continue;
+      }
       const prevContent =
         item.file.kind === 'mcp'
           ? redactSecretsInText(item.previousContent ?? '')
@@ -394,7 +380,7 @@ program
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
-      const targets = parseTargetsOption(opts.target);
+      const targets = parseTargetsOption(opts.target, scope);
       const result = await runSync({
         rootDir,
         targets,
@@ -460,7 +446,7 @@ program
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
-      const targets = parseTargetsOption(opts.target);
+      const targets = parseTargetsOption(opts.target, scope);
       console.log(
         pc.cyan(
           `Watching ${scope === 'global' ? '~/.dotai/' : '.dotai/'} for changes... Press Ctrl+C to stop.\n`,
@@ -474,22 +460,68 @@ program
         clean: opts.clean,
       onSync(result) {
         const time = new Date().toLocaleTimeString();
-        const changed = result.files.filter((f) => f.status !== 'unchanged');
-        if (changed.length === 0) {
+        if (result.blockedBySecrets) {
+          console.error(
+            `${pc.dim(`[${time}]`)} ${pc.red('Safe Sync blocked writing due to hardcoded MCP secret(s):')}`,
+          );
+          for (const hit of result.secretFindings) {
+            console.error(
+              `  ${pc.red('x')} ${hit.server} (${hit.location}): ${hit.rule} [${hit.preview}]`,
+            );
+          }
+          return;
+        }
+        if (result.blockedByUnicode) {
+          console.error(
+            `${pc.dim(`[${time}]`)} ${pc.red('Safe Sync blocked writing due to hidden Unicode character(s):')}`,
+          );
+          for (const hit of result.unicodeFindings) {
+            console.error(
+              `  ${pc.red('x')} ${hit.file}: ${hit.count} hidden char(s) (${hit.categories.join(', ')})`,
+            );
+          }
+          return;
+        }
+        if (result.blockedByLockDrift) {
+          console.error(
+            `${pc.dim(`[${time}]`)} ${pc.red('Safe Sync blocked writing due to .dotai/lock.json drift:')}`,
+          );
+          for (const item of result.lockDrift) {
+            console.error(`  ${pc.red('x')} [${item.kind}] ${item.id} (${item.change})`);
+          }
+          return;
+        }
+
+        const changed = result.files.filter(
+          (f) => f.status !== 'unchanged' && f.status !== 'conflict',
+        );
+        const conflicts = result.files.filter((f) => f.status === 'conflict');
+
+        if (changed.length === 0 && conflicts.length === 0) {
           console.log(pc.dim(`[${time}] Everything already in sync.`));
           return;
         }
-        console.log(
-          `${pc.dim(`[${time}]`)} ${pc.green(`Synced ${changed.length} file(s):`)}`,
-        );
-        for (const item of changed) {
-          const sym =
-            item.status === 'created'
-              ? pc.green('+')
-              : item.status === 'deleted'
-                ? pc.red('-')
-                : pc.yellow('~');
-          console.log(`  ${sym} ${item.file.relativePath}`);
+        if (changed.length > 0) {
+          console.log(
+            `${pc.dim(`[${time}]`)} ${pc.green(`Synced ${changed.length} file(s):`)}`,
+          );
+          for (const item of changed) {
+            const sym =
+              item.status === 'created'
+                ? pc.green('+')
+                : item.status === 'deleted'
+                  ? pc.red('-')
+                  : pc.yellow('~');
+            console.log(`  ${sym} ${item.file.relativePath}`);
+          }
+        }
+        if (conflicts.length > 0) {
+          console.error(
+            `${pc.dim(`[${time}]`)} ${pc.yellow(`Skipped ${conflicts.length} conflicting file(s):`)}`,
+          );
+          for (const item of conflicts) {
+            console.error(`  ${pc.yellow('!')} ${item.file.relativePath} [${item.file.target}]`);
+          }
         }
       },
       onError(err) {
@@ -525,7 +557,7 @@ program
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
-      const sources = parseTargetsOption(opts.from);
+      const sources = parseTargetsOption(opts.from, scope);
       const isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
       const result = await runImport({
         rootDir,
@@ -553,7 +585,7 @@ program
       );
     }
 
-    if (result.skillConflicts.length > 0 && !isInteractive) {
+    if (result.skillConflicts.length > 0 && !isInteractive && !opts.force) {
       console.log(
         pc.yellow(
           `\n! warning: ${result.skillConflicts.length} skill conflict(s) kept first source (${result.skillConflicts.join(', ')}). Re-run interactively or with \`--force\` to override.`,
@@ -618,7 +650,7 @@ program
         probeTimeoutMs = parsed;
       }
       const { rootDir, scope } = resolveRootDir(opts);
-      const targets = parseTargetsOption(opts.target);
+      const targets = parseTargetsOption(opts.target, scope);
       const result = await runAudit({
         rootDir,
         targets,
@@ -850,7 +882,10 @@ program
     }) => {
       let port: number | undefined;
       if (opts.port !== undefined) {
-        const parsed = Number(opts.port);
+        if (!/^\d+$/.test(opts.port.trim())) {
+          throw new Error(`Invalid --port value "${opts.port}".`);
+        }
+        const parsed = Number(opts.port.trim());
         if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
           throw new Error(`Invalid --port value "${opts.port}".`);
         }
@@ -864,7 +899,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.9.3',
+        version: '0.9.4',
       });
 
       console.log(

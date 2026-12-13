@@ -42,7 +42,7 @@ export const geminiAdapter: TargetAdapter = {
         content: renderStandardMcpJson(bundle.mcp),
         target: 'gemini',
         kind: 'mcp',
-        ...(isGlobal ? { mergeJsonKey: 'mcpServers' } : {}),
+        mergeJsonKey: 'mcpServers',
       });
     }
 

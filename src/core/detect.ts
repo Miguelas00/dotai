@@ -53,6 +53,7 @@ export interface DashboardSkillSummary {
 export interface DashboardSyncFileSummary {
   relativePath: string;
   target: TargetName;
+  sharedTargets?: TargetName[];
   kind: 'rule' | 'mcp' | 'skill' | 'ignore';
   status: FileSyncStatus;
 }
@@ -243,7 +244,7 @@ function countJsonMcpServers(raw: string): number {
 }
 
 function countTomlMcpServers(raw: string): number {
-  const matches = raw.match(/^\s*\[mcp_servers\.[^.\]]+\]/gm);
+  const matches = raw.match(/^\s*\[mcp_servers\.(?:"[^"]+"|'[^']+'|[^.\]]+)\]/gm);
   return matches ? matches.length : 0;
 }
 
@@ -393,15 +394,56 @@ export async function inspectDotaiState(
   }
 
   const bundle = await loadSourceBundle(resolvedRoot);
-  const existingLock = await readLockfile(bundle.dotaiDir);
+  let existingLock = null;
+  let lockfileError: string | undefined;
+  try {
+    existingLock = await readLockfile(bundle.dotaiDir);
+  } catch (err) {
+    lockfileError = err instanceof Error ? err.message : String(err);
+  }
   const lockDrift = existingLock ? verifyLockfile(bundle, existingLock) : [];
-  const audit = await runAudit({ rootDir: resolvedRoot, scope });
-  const syncResult = await runSync({
-    rootDir: resolvedRoot,
-    scope,
-    dryRun: true,
-    onConflict: 'skip',
-  });
+  let audit: AuditResult;
+  try {
+    audit = await runAudit({ rootDir: resolvedRoot, scope });
+  } catch {
+    audit = {
+      score: 0,
+      budgets: [],
+      findings: lockfileError
+        ? [
+            {
+              code: 'lockfile-drift',
+              severity: 'error',
+              file: `${DOTAI_DIR_NAME}/lock.json`,
+              message: lockfileError,
+            },
+          ]
+        : [],
+      fixesApplied: [],
+      summary: { errors: lockfileError ? 1 : 0, warnings: 0, infos: 0 },
+    };
+  }
+  let syncResult: SyncResult;
+  try {
+    syncResult = await runSync({
+      rootDir: resolvedRoot,
+      scope,
+      dryRun: true,
+      onConflict: 'skip',
+    });
+  } catch {
+    syncResult = {
+      files: [],
+      outOfSync: false,
+      hasConflicts: false,
+      blockedBySecrets: false,
+      secretFindings: [],
+      blockedByUnicode: false,
+      unicodeFindings: [],
+      blockedByLockDrift: Boolean(lockfileError),
+      lockDrift: [],
+    };
+  }
 
   const rules: DashboardRuleSummary[] = bundle.rules.map((rule) => {
     const normalized = rule.content.replace(/\r\n/g, '\n');
@@ -457,6 +499,7 @@ export async function inspectDotaiState(
       files: syncResult.files.map((item) => ({
         relativePath: item.file.relativePath,
         target: item.file.target,
+        ...(item.file.sharedTargets ? { sharedTargets: item.file.sharedTargets } : {}),
         kind: item.file.kind,
         status: item.status,
       })),
@@ -517,6 +560,40 @@ export async function runMigration(
       },
       sync: syncPreview,
     };
+  }
+
+  const dotaiExistsBefore = await pathExists(path.join(rootDir, DOTAI_DIR_NAME));
+  if (dotaiExistsBefore) {
+    const preCheck = await runSync({
+      rootDir,
+      scope,
+      targets,
+      dryRun: true,
+      onConflict: options.onConflict ?? 'skip',
+      allowSecrets: options.allowSecrets,
+      allowUnsafe: options.allowUnsafe,
+      updateLock: options.updateLock,
+    });
+    if (
+      preCheck.blockedBySecrets ||
+      preCheck.blockedByUnicode ||
+      preCheck.blockedByLockDrift
+    ) {
+      return {
+        dryRun: false,
+        from: options.from,
+        to: targets,
+        imported: {
+          importedRules: [],
+          importedSkills: [],
+          importedServers: [],
+          importedIgnorePatterns: 0,
+          skillConflicts: [],
+          createdConfig: false,
+        },
+        sync: preCheck,
+      };
+    }
   }
 
   const imported = await runImport({

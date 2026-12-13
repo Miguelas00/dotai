@@ -13,7 +13,7 @@ import {
   GENERATED_TOML_BANNER,
   stripMarkdownBanner,
 } from '../adapters/shared.js';
-import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
+import { DOTAI_DIR_NAME, isBinaryBuffer, loadSourceBundle } from '../core/loader.js';
 import { stripBom } from '../core/frontmatter.js';
 import {
   readLockfile,
@@ -87,10 +87,103 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+const PROJECT_TARGET_MCP_SPECS: Partial<
+  Record<TargetName, { relativePath: string; mergeJsonKey?: string }>
+> = {
+  cursor: { relativePath: '.cursor/mcp.json' },
+  claude: { relativePath: '.mcp.json' },
+  gemini: { relativePath: '.gemini/settings.json', mergeJsonKey: 'mcpServers' },
+  copilot: { relativePath: '.vscode/mcp.json' },
+  codex: { relativePath: '.codex/config.toml' },
+  antigravity: { relativePath: '.agent/mcp.json' },
+  windsurf: { relativePath: '.windsurf/mcp.json' },
+  cline: { relativePath: '.cline/mcp.json' },
+  zed: { relativePath: '.zed/settings.json', mergeJsonKey: 'context_servers' },
+};
+
+const GLOBAL_TARGET_MCP_SPECS: Partial<
+  Record<TargetName, { relativePath: string; mergeJsonKey?: string }>
+> = {
+  cursor: { relativePath: '.cursor/mcp.json' },
+  claude: { relativePath: '.claude.json', mergeJsonKey: 'mcpServers' },
+  gemini: { relativePath: '.gemini/settings.json', mergeJsonKey: 'mcpServers' },
+  codex: { relativePath: '.codex/config.toml' },
+  antigravity: {
+    relativePath: '.gemini/antigravity/mcp_config.json',
+    mergeJsonKey: 'mcpServers',
+  },
+};
+
+const PROJECT_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
+  claude: 'CLAUDE.md',
+  gemini: 'GEMINI.md',
+  copilot: '.github/copilot-instructions.md',
+  codex: 'AGENTS.md',
+  zed: '.rules',
+};
+
+const GLOBAL_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
+  claude: '.claude/CLAUDE.md',
+  gemini: '.gemini/GEMINI.md',
+  codex: '.codex/AGENTS.md',
+  antigravity: '.gemini/GEMINI.md',
+};
+
+const PROJECT_IGNORE_FILES: Partial<Record<TargetName, string>> = {
+  cursor: '.cursorignore',
+  cline: '.clineignore',
+  windsurf: '.codeiumignore',
+};
+
+export const SYNC_STATE_FILE_NAME = '.sync-state.json';
+
+async function readPreviouslyManagedServers(
+  dotaiDir: string,
+  lockfileServers: string[],
+): Promise<Set<string>> {
+  const managed = new Set<string>(lockfileServers);
+  try {
+    const raw = stripBom(
+      await fs.readFile(path.join(dotaiDir, SYNC_STATE_FILE_NAME), 'utf8'),
+    );
+    const parsed = JSON.parse(raw) as unknown;
+    if (
+      isPlainObject(parsed) &&
+      Array.isArray(parsed.managedServers)
+    ) {
+      for (const item of parsed.managedServers) {
+        if (typeof item === 'string' && item.length > 0) {
+          managed.add(item);
+        }
+      }
+    }
+  } catch {
+    // ignore missing or unreadable sync state
+  }
+  return managed;
+}
+
+async function writeManagedServersState(
+  dotaiDir: string,
+  serverNames: Set<string>,
+): Promise<void> {
+  const sorted = Array.from(serverNames).sort((a, b) => a.localeCompare(b));
+  const statePath = path.join(dotaiDir, SYNC_STATE_FILE_NAME);
+  const nextRaw = `${JSON.stringify({ managedServers: sorted }, null, 2)}\n`;
+  try {
+    const existingRaw = await fs.readFile(statePath, 'utf8');
+    if (existingRaw === nextRaw) return;
+  } catch {
+    // file does not exist yet
+  }
+  await fs.writeFile(statePath, nextRaw, 'utf8');
+}
+
 function tryMergeJsonKey(
   existingRaw: string,
   generatedRaw: string,
   key: string,
+  previouslyManagedServers: Set<string>,
 ): string | null {
   let existingParsed: unknown;
   let generatedParsed: unknown;
@@ -105,12 +198,24 @@ function tryMergeJsonKey(
     return null;
   }
 
-  const existingSection = isPlainObject(existingParsed[key])
-    ? existingParsed[key]
-    : {};
+  const existingSection: Record<string, unknown> = Object.create(null);
+  if (isPlainObject(existingParsed[key])) {
+    for (const [k, v] of Object.entries(
+      existingParsed[key] as Record<string, unknown>,
+    )) {
+      existingSection[k] = v;
+    }
+  }
   const generatedSection = isPlainObject(generatedParsed[key])
     ? generatedParsed[key]
     : {};
+
+  // Drop servers that were previously synced by dotai but deleted/disabled in .dotai/mcp.json
+  for (const prevName of previouslyManagedServers) {
+    if (!Object.prototype.hasOwnProperty.call(generatedSection, prevName)) {
+      delete existingSection[prevName];
+    }
+  }
 
   const mergedSection = Object.fromEntries(
     Object.entries({ ...existingSection, ...generatedSection }).sort(([a], [b]) =>
@@ -126,7 +231,12 @@ function tryMergeJsonKey(
   return `${JSON.stringify(merged, null, 2)}\n`;
 }
 
-function isManagedByDotai(file: GeneratedFile, existingContent: string): boolean {
+function isManagedByDotai(
+  file: GeneratedFile,
+  existingContent: string,
+  knownServerNames: Set<string>,
+  previouslyManagedServers: Set<string>,
+): boolean {
   if (file.kind === 'ignore') {
     return existingContent.includes(GENERATED_IGNORE_BANNER);
   }
@@ -134,14 +244,35 @@ function isManagedByDotai(file: GeneratedFile, existingContent: string): boolean
     if (file.relativePath.endsWith('.toml')) {
       return existingContent.includes(GENERATED_TOML_BANNER);
     }
-    if (file.mergeJsonKey) {
-      try {
-        return isPlainObject(JSON.parse(existingContent));
-      } catch {
-        return false;
-      }
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(stripBom(existingContent));
+    } catch {
+      return false;
     }
-    return true;
+    if (!isPlainObject(parsed)) {
+      return false;
+    }
+    if (file.mergeJsonKey) {
+      return true;
+    }
+
+    const keys = Object.keys(parsed);
+    if (keys.some((k) => k !== 'mcpServers' && k !== 'servers')) {
+      return false;
+    }
+    const container = isPlainObject(parsed.mcpServers)
+      ? parsed.mcpServers
+      : isPlainObject(parsed.servers)
+        ? parsed.servers
+        : null;
+    if (!container) {
+      return keys.length === 0;
+    }
+    return Object.keys(container).every(
+      (srvName) =>
+        knownServerNames.has(srvName) || previouslyManagedServers.has(srvName),
+    );
   }
   return existingContent.includes(GENERATED_MD_BANNER);
 }
@@ -194,15 +325,32 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
   }
   for (const skill of bundle.skills) {
     for (const skillFile of skill.files) {
-      if (!/^SKILL\.md$/i.test(skillFile.relativePath)) continue;
+      if (skillFile.binaryContent) continue;
       const hits = scanHiddenUnicode(skillFile.content);
       if (hits.length > 0) {
         unicodeFindings.push({
-          file: `${DOTAI_DIR_NAME}/${bundle.config.skillsDir}/${skill.slug}/SKILL.md`,
+          file: `${DOTAI_DIR_NAME}/${bundle.config.skillsDir}/${skill.slug}/${skillFile.relativePath}`,
           count: hits.reduce((s, h) => s + h.count, 0),
           categories: Array.from(new Set(hits.map((h) => h.category))),
         });
       }
+    }
+  }
+  for (const relTarget of [bundle.config.mcpFile, bundle.config.ignoreFile]) {
+    try {
+      const rawFile = stripBom(
+        await fs.readFile(path.join(bundle.dotaiDir, relTarget), 'utf8'),
+      );
+      const hits = scanHiddenUnicode(rawFile);
+      if (hits.length > 0) {
+        unicodeFindings.push({
+          file: `${DOTAI_DIR_NAME}/${relTarget.replace(/\\/g, '/')}`,
+          count: hits.reduce((s, h) => s + h.count, 0),
+          categories: Array.from(new Set(hits.map((h) => h.category))),
+        });
+      }
+    } catch {
+      // file does not exist
     }
   }
   const blockedByUnicode = unicodeFindings.length > 0 && !options.allowUnsafe;
@@ -229,11 +377,49 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     };
   }
 
+  const previouslyManagedServers = await readPreviouslyManagedServers(
+    bundle.dotaiDir,
+    lockfile ? Object.keys(lockfile.mcpServers) : [],
+  );
   const generated = generateFilesForTargets(bundle, selectedTargets, scope);
+  const knownServerNames = new Set(Object.keys(bundle.mcp.servers));
+  const activeServerNames = new Set(
+    Object.entries(bundle.mcp.servers)
+      .filter(([, srv]) => !srv.disabled)
+      .map(([name]) => name),
+  );
   let conflictPolicy: ConflictPolicy = options.onConflict ?? 'overwrite';
 
   const files: SyncFileResult[] = [];
   const expectedPaths = new Set<string>();
+  const pendingWrites: Array<() => Promise<void>> = [];
+  const skillDirManagedCache = new Map<string, boolean>();
+  const isSkillDirManaged = async (file: GeneratedFile): Promise<boolean> => {
+    if (file.kind !== 'skill') return false;
+    const skillRoot = (
+      scope === 'global' ? GLOBAL_SKILL_TARGET_DIRS : SKILL_TARGET_DIRS
+    )[file.target];
+    if (!skillRoot || !file.relativePath.startsWith(`${skillRoot}/`)) {
+      return false;
+    }
+    const slug = file.relativePath.slice(skillRoot.length + 1).split('/')[0];
+    if (!slug) return false;
+    const cacheKey = `${file.target}:${slug}`;
+    const cached = skillDirManagedCache.get(cacheKey);
+    if (cached !== undefined) return cached;
+
+    const skillMdPath = path.join(
+      bundle.rootDir,
+      ...skillRoot.split('/'),
+      slug,
+      'SKILL.md',
+    );
+    const rawSkillMd = await readNormalized(skillMdPath);
+    const managed =
+      rawSkillMd !== null && rawSkillMd.includes(GENERATED_MD_BANNER);
+    skillDirManagedCache.set(cacheKey, managed);
+    return managed;
+  };
   let outOfSync = false;
   let hasConflicts = false;
 
@@ -241,11 +427,54 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     const file: GeneratedFile = { ...rawFile };
     expectedPaths.add(file.relativePath);
     const fullPath = path.join(bundle.rootDir, ...file.relativePath.split('/'));
+
+    if (file.binaryContent) {
+      let existingBuf: Buffer | null = null;
+      try {
+        existingBuf = await fs.readFile(fullPath);
+      } catch {
+        existingBuf = null;
+      }
+      let status: FileSyncStatus;
+      if (existingBuf === null) {
+        status = 'created';
+        outOfSync = true;
+      } else if (existingBuf.equals(file.binaryContent)) {
+        status = 'unchanged';
+      } else if (
+        conflictPolicy === 'overwrite' ||
+        (await isSkillDirManaged(file))
+      ) {
+        status = 'updated';
+        outOfSync = true;
+      } else {
+        outOfSync = true;
+        status = 'conflict';
+        hasConflicts = true;
+      }
+
+      if (shouldWrite && (status === 'created' || status === 'updated')) {
+        const bufToWrite = file.binaryContent;
+        pendingWrites.push(async () => {
+          await fs.mkdir(path.dirname(fullPath), { recursive: true });
+          await fs.writeFile(fullPath, bufToWrite);
+        });
+      }
+
+      files.push({ file, status, previousContent: null });
+      continue;
+    }
+
     const existing = await readNormalized(fullPath);
     let nextContent = file.content.replace(/\r\n/g, '\n');
 
     if (file.mergeJsonKey && existing !== null) {
-      const merged = tryMergeJsonKey(existing, nextContent, file.mergeJsonKey);
+      const merged = tryMergeJsonKey(
+        existing,
+        nextContent,
+        file.mergeJsonKey,
+        previouslyManagedServers,
+      );
       if (merged !== null) {
         nextContent = merged;
         file.content = merged;
@@ -259,7 +488,13 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     } else if (existing === nextContent) {
       status = 'unchanged';
     } else if (
-      !isManagedByDotai(file, existing) &&
+      !isManagedByDotai(
+        file,
+        existing,
+        knownServerNames,
+        previouslyManagedServers,
+      ) &&
+      !(await isSkillDirManaged(file)) &&
       conflictPolicy !== 'overwrite'
     ) {
       // Unmanaged file exists at target with different content
@@ -291,11 +526,13 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
             bundle.dotaiDir,
             ...file.sourceRelativePath.split('/'),
           );
-          await fs.mkdir(path.dirname(sourceDest), { recursive: true });
           const cleanContent = /\.(md|mdc)$/i.test(file.relativePath)
             ? stripMarkdownBanner(existing)
             : existing;
-          await fs.writeFile(sourceDest, cleanContent, 'utf8');
+          pendingWrites.push(async () => {
+            await fs.mkdir(path.dirname(sourceDest), { recursive: true });
+            await fs.writeFile(sourceDest, cleanContent, 'utf8');
+          });
           status = 'imported';
         } else {
           status = 'conflict';
@@ -311,20 +548,150 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     }
 
     if (shouldWrite && (status === 'created' || status === 'updated')) {
-      await fs.mkdir(path.dirname(fullPath), { recursive: true });
-      await fs.writeFile(fullPath, nextContent, 'utf8');
+      const contentToWrite = nextContent;
+      pendingWrites.push(async () => {
+        await fs.mkdir(path.dirname(fullPath), { recursive: true });
+        await fs.writeFile(fullPath, contentToWrite, 'utf8');
+      });
     }
 
     files.push({ file, status, previousContent: existing });
   }
 
-  // Optional orphan cleanup for multi-file rule directories and skill directories
+  // Clean up standalone/merged target MCP files when active server count drops to 0
+  if (previouslyManagedServers.size > 0) {
+    const mcpSpecs =
+      scope === 'global' ? GLOBAL_TARGET_MCP_SPECS : PROJECT_TARGET_MCP_SPECS;
+    for (const target of selectedTargets) {
+      const spec = mcpSpecs[target];
+      if (!spec || expectedPaths.has(spec.relativePath)) continue;
+      expectedPaths.add(spec.relativePath);
+
+      const fullPath = path.join(bundle.rootDir, ...spec.relativePath.split('/'));
+      const existing = await readNormalized(fullPath);
+      if (existing === null) continue;
+
+      if (spec.mergeJsonKey) {
+        const merged = tryMergeJsonKey(
+          existing,
+          JSON.stringify({ [spec.mergeJsonKey]: {} }),
+          spec.mergeJsonKey,
+          previouslyManagedServers,
+        );
+        if (merged !== null && merged !== existing) {
+          outOfSync = true;
+          if (shouldWrite) {
+            const contentToWrite = merged;
+            pendingWrites.push(async () => {
+              await fs.mkdir(path.dirname(fullPath), { recursive: true });
+              await fs.writeFile(fullPath, contentToWrite, 'utf8');
+            });
+          }
+          files.push({
+            file: {
+              relativePath: spec.relativePath,
+              content: merged,
+              target,
+              kind: 'mcp',
+              mergeJsonKey: spec.mergeJsonKey,
+            },
+            status: 'updated',
+            previousContent: existing,
+          });
+        }
+        continue;
+      }
+
+      const candidateFile: GeneratedFile = {
+        relativePath: spec.relativePath,
+        content: '',
+        target,
+        kind: 'mcp',
+      };
+      if (
+        isManagedByDotai(
+          candidateFile,
+          existing,
+          knownServerNames,
+          previouslyManagedServers,
+        )
+      ) {
+        outOfSync = true;
+        if (shouldWrite) {
+          pendingWrites.push(async () => {
+            await fs.unlink(fullPath);
+          });
+        }
+        files.push({
+          file: candidateFile,
+          status: 'deleted',
+          previousContent: existing,
+        });
+      }
+    }
+  }
+
+  // Optional orphan cleanup for multi-file rule directories, single-file rules, ignore files, and skill directories
   if (options.clean) {
     const ruleDirs = scope === 'global' ? GLOBAL_MULTI_RULE_DIRS : MULTI_RULE_DIRS;
     const skillDirs =
       scope === 'global' ? GLOBAL_SKILL_TARGET_DIRS : SKILL_TARGET_DIRS;
+    const singleRuleFiles =
+      scope === 'global' ? GLOBAL_SINGLE_RULE_FILES : PROJECT_SINGLE_RULE_FILES;
 
     for (const target of selectedTargets) {
+      const singleRuleRel = singleRuleFiles[target];
+      if (singleRuleRel && !expectedPaths.has(singleRuleRel)) {
+        expectedPaths.add(singleRuleRel);
+        const fullPath = path.join(bundle.rootDir, ...singleRuleRel.split('/'));
+        const existing = await readNormalized(fullPath);
+        if (existing && existing.includes(GENERATED_MD_BANNER)) {
+          outOfSync = true;
+          if (shouldWrite) {
+            pendingWrites.push(async () => {
+              await fs.unlink(fullPath);
+            });
+          }
+          files.push({
+            file: {
+              relativePath: singleRuleRel,
+              content: '',
+              target,
+              kind: 'rule',
+            },
+            status: 'deleted',
+            previousContent: existing,
+          });
+        }
+      }
+
+      if (scope === 'project') {
+        const ignoreRel = PROJECT_IGNORE_FILES[target];
+        if (ignoreRel && !expectedPaths.has(ignoreRel)) {
+          expectedPaths.add(ignoreRel);
+          const fullPath = path.join(bundle.rootDir, ...ignoreRel.split('/'));
+          const existing = await readNormalized(fullPath);
+          if (existing && existing.includes(GENERATED_IGNORE_BANNER)) {
+            outOfSync = true;
+            if (shouldWrite) {
+              pendingWrites.push(async () => {
+                await fs.unlink(fullPath);
+              });
+            }
+            files.push({
+              file: {
+                relativePath: ignoreRel,
+                content: '',
+                target,
+                kind: 'ignore',
+              },
+              status: 'deleted',
+              previousContent: existing,
+            });
+          }
+        }
+      }
+
       const ruleRelDir = ruleDirs[target];
       if (ruleRelDir) {
         const absDir = path.join(bundle.rootDir, ...ruleRelDir.split('/'));
@@ -346,7 +713,9 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
           outOfSync = true;
           if (shouldWrite) {
-            await fs.unlink(fullPath);
+            pendingWrites.push(async () => {
+              await fs.unlink(fullPath);
+            });
           }
 
           files.push({
@@ -369,20 +738,33 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
           ...skillRelDir.split('/'),
         );
         const relFiles = await listFilesRecursive(absSkillRoot, absSkillRoot);
-        const activeSkillSlugs = new Set(bundle.skills.map((s) => s.slug));
         const managedSkillSlugs = new Set<string>();
         const cachedContents = new Map<string, string | null>();
+        const cachedBuffers = new Map<string, Buffer | null>();
 
         for (const subRel of relFiles) {
           const fullPath = path.join(absSkillRoot, ...subRel.split('/'));
-          const existing = await readNormalized(fullPath);
+          let rawBuf: Buffer | null = null;
+          try {
+            rawBuf = await fs.readFile(fullPath);
+          } catch {
+            rawBuf = null;
+          }
+          if (rawBuf === null) {
+            cachedBuffers.set(subRel, null);
+            cachedContents.set(subRel, null);
+            continue;
+          }
+          if (isBinaryBuffer(rawBuf)) {
+            cachedBuffers.set(subRel, rawBuf);
+            cachedContents.set(subRel, null);
+            continue;
+          }
+          const existing = stripBom(rawBuf.toString('utf8')).replace(/\r\n/g, '\n');
+          cachedBuffers.set(subRel, null);
           cachedContents.set(subRel, existing);
           const skillSlug = subRel.split('/')[0];
-          if (
-            skillSlug &&
-            ((existing !== null && existing.includes(GENERATED_MD_BANNER)) ||
-              activeSkillSlugs.has(skillSlug))
-          ) {
+          if (skillSlug && existing.includes(GENERATED_MD_BANNER)) {
             managedSkillSlugs.add(skillSlug);
           }
         }
@@ -394,15 +776,18 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
           const skillSlug = subRel.split('/')[0] ?? '';
           const existing = cachedContents.get(subRel) ?? null;
+          const existingBuf = cachedBuffers.get(subRel) ?? null;
           const isManagedFile =
             (existing !== null && existing.includes(GENERATED_MD_BANNER)) ||
             managedSkillSlugs.has(skillSlug);
-          if (!isManagedFile || existing === null) continue;
+          if (!isManagedFile || (existing === null && existingBuf === null)) continue;
 
           const fullPath = path.join(absSkillRoot, ...subRel.split('/'));
           outOfSync = true;
           if (shouldWrite) {
-            await fs.unlink(fullPath);
+            pendingWrites.push(async () => {
+              await fs.unlink(fullPath);
+            });
             deletedDirs.add(path.dirname(fullPath));
           }
 
@@ -410,6 +795,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
             file: {
               relativePath: relPath,
               content: '',
+              ...(existingBuf ? { binaryContent: existingBuf } : {}),
               target,
               kind: 'skill',
             },
@@ -419,30 +805,40 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
         }
 
         if (shouldWrite) {
-          // Prune empty directories left inside managed skills
           const sortedDirs = Array.from(deletedDirs).sort(
             (a, b) => b.length - a.length,
           );
-          for (const dir of sortedDirs) {
-            let current = dir;
-            while (current.startsWith(absSkillRoot) && current !== absSkillRoot) {
-              try {
-                const remaining = await fs.readdir(current);
-                if (remaining.length > 0) break;
-                await fs.rmdir(current);
-                current = path.dirname(current);
-              } catch {
-                break;
+          if (sortedDirs.length > 0) {
+            pendingWrites.push(async () => {
+              for (const dir of sortedDirs) {
+                let current = dir;
+                while (current.startsWith(absSkillRoot) && current !== absSkillRoot) {
+                  try {
+                    const remaining = await fs.readdir(current);
+                    if (remaining.length > 0) break;
+                    await fs.rmdir(current);
+                    current = path.dirname(current);
+                  } catch {
+                    break;
+                  }
+                }
               }
-            }
+            });
           }
         }
       }
     }
   }
 
-  if (shouldWrite && options.updateLock) {
-    await writeLockfile(bundle.dotaiDir, bundle);
+  const abortedByFail = conflictPolicy === 'fail' && hasConflicts;
+  if (shouldWrite && !abortedByFail) {
+    for (const writeTask of pendingWrites) {
+      await writeTask();
+    }
+    await writeManagedServersState(bundle.dotaiDir, activeServerNames);
+    if (options.updateLock) {
+      await writeLockfile(bundle.dotaiDir, bundle);
+    }
   }
 
   return {
@@ -454,6 +850,6 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     blockedByUnicode,
     unicodeFindings,
     blockedByLockDrift,
-    lockDrift: options.updateLock && shouldWrite ? [] : lockDrift,
+    lockDrift: options.updateLock && shouldWrite && !abortedByFail ? [] : lockDrift,
   };
 }

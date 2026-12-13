@@ -62,10 +62,10 @@ export function buildLockfile(bundle: SourceBundle): DotaiLockfile {
   const skillEntries: Array<[string, string]> = [];
   for (const skill of bundle.skills) {
     for (const file of skill.files) {
-      skillEntries.push([
-        `${skill.slug}/${file.relativePath}`,
-        computeTextHash(file.content),
-      ]);
+      const hash = file.binaryContent
+        ? `sha256:${crypto.createHash('sha256').update(file.binaryContent).digest('hex')}`
+        : computeTextHash(file.content);
+      skillEntries.push([`${skill.slug}/${file.relativePath}`, hash]);
     }
   }
   skillEntries.sort(([a], [b]) => a.localeCompare(b));
@@ -131,8 +131,12 @@ function diffHashMaps(
 
   const drift: LockDriftItem[] = [];
   for (const id of allKeys) {
-    const expHash = expected[id];
-    const actHash = actual[id];
+    const expHash = Object.prototype.hasOwnProperty.call(expected, id)
+      ? expected[id]
+      : undefined;
+    const actHash = Object.prototype.hasOwnProperty.call(actual, id)
+      ? actual[id]
+      : undefined;
     if (expHash === undefined && actHash !== undefined) {
       drift.push({ kind, id, change: 'added', actualHash: actHash });
     } else if (expHash !== undefined && actHash === undefined) {

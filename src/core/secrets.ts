@@ -1,4 +1,8 @@
-import { isHttpMcpServer, type McpConfig } from '../types.js';
+import {
+  isHttpMcpServer,
+  RESERVED_MCP_SERVER_NAMES,
+  type McpConfig,
+} from '../types.js';
 
 export interface SecretFinding {
   server: string;
@@ -22,19 +26,31 @@ const API_KEY_PREFIX_PATTERNS: RegExp[] = [
   /\b(?:sk|rk)_live_[0-9A-Za-z]{20,}\b/,
 ];
 
-const PRIVATE_KEY_PATTERN = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
+const PRIVATE_KEY_PATTERN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 
 const SENSITIVE_KEY_PATTERN =
   /(?:TOKEN|SECRET|API[-_]?KEY|PASSWORD|PASSWD|AUTH|PRIVATE[-_]?KEY|CREDENTIAL)/i;
 
 const SENSITIVE_QUERY_KEYS = new Set([
   'token',
+  'access_token',
+  'auth',
+  'auth_token',
+  'bearer',
+  'client_secret',
   'api_key',
   'api-key',
   'apikey',
   'secret',
   'key',
+  'password',
+  'private_key',
+  'session_token',
+  'refresh_token',
+  'id_token',
 ]);
+
+const URL_WITH_SCHEME_REGEX = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/i;
 
 export function maskSecretValue(value: string): string {
   if (value.length <= 8) {
@@ -53,22 +69,54 @@ export function isEnvReference(value: string): boolean {
   if (/^%[A-Za-z_][A-Za-z0-9_]*%$/.test(trimmed)) return true;
   if (/^process\.env\.[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed)) return true;
 
-  // Embedded variable substitution like "Bearer ${API_TOKEN}" or "token=${TOKEN}"
-  if (/\$\{[A-Za-z_][A-Za-z0-9_]*\}/.test(trimmed)) return true;
+  // Auth header / key=val wrapper containing only an env placeholder (no extra real token text)
+  const stripped = trimmed
+    .replace(/^(?:Bearer|Basic)\s+/i, '')
+    .replace(/\$\{[A-Za-z0-9_.:-]+\}/g, '')
+    .replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, '')
+    .replace(/%[A-Za-z_][A-Za-z0-9_]*%/g, '')
+    .replace(/^[A-Za-z0-9_.-]+=/, '')
+    .trim();
+  if (stripped.length === 0 && /\$\{|[%$]/.test(trimmed)) {
+    return true;
+  }
 
   // Angle-bracket placeholders like <YOUR_TOKEN>
   if (/^<[^>\s]{2,}>$/.test(trimmed)) return true;
 
-  // Common placeholder tokens
-  if (/^(?:YOUR_|REPLACE_ME|CHANGEME)/i.test(trimmed)) return true;
-  if (/(?:^|[_-])(example|dummy|placeholder|changeme|replace_me)(?:$|[_-])/i.test(trimmed)) {
+  // Whole-value placeholder tokens (must not carry unrelated trailing secret payloads)
+  if (/^(?:YOUR_|REPLACE_ME|CHANGEME)[A-Z0-9_ -]*$/i.test(trimmed)) return true;
+  if (/^(?:[a-z0-9_-]*[_-])?(?:example|dummy|placeholder|changeme|replace_me)(?:[_-](?:here|value|token|key))?$/i.test(trimmed)) {
     return true;
   }
 
-  // Repeated x or * masks (e.g., "xxxxxxxxxxxx", "****")
+  // Repeated x or * masks (e.g., "xxxxxxxxxxxx", "****", or masked previews)
   if (/^(?:x+|\*+)$/i.test(trimmed)) return true;
 
   return false;
+}
+
+function matchAllProviderRules(
+  value: string,
+): Array<{ rule: string; rawMatch: string }> {
+  const matches: Array<{ rule: string; rawMatch: string }> = [];
+  for (const baseRe of GITHUB_TOKEN_PATTERNS) {
+    const globalRe = new RegExp(baseRe.source, 'g');
+    for (const m of value.matchAll(globalRe)) {
+      matches.push({ rule: 'github-token', rawMatch: m[0] });
+    }
+  }
+  for (const baseRe of API_KEY_PREFIX_PATTERNS) {
+    const globalRe = new RegExp(baseRe.source, 'g');
+    for (const m of value.matchAll(globalRe)) {
+      matches.push({ rule: 'api-key-prefix', rawMatch: m[0] });
+    }
+  }
+  const pk = PRIVATE_KEY_PATTERN.exec(value);
+  if (pk) {
+    matches.push({ rule: 'private-key', rawMatch: pk[0] });
+  }
+  return matches;
 }
 
 function matchProviderRule(value: string): { rule: string; rawMatch: string } | null {
@@ -88,12 +136,21 @@ function matchProviderRule(value: string): { rule: string; rawMatch: string } | 
 }
 
 function isLocalPathOrUrl(value: string): boolean {
-  return (
-    value.startsWith('http://') ||
-    value.startsWith('https://') ||
-    value.includes('/') ||
-    value.includes('\\')
-  );
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
+    return true;
+  }
+  if (/^(?:~\/|\.\.?[\\/]|\/|[A-Za-z]:[\\/])/.test(value)) {
+    return true;
+  }
+  if (
+    /[\\/]/.test(value) &&
+    /\.(?:json|ya?ml|toml|pem|crt|key|txt|md|js|mjs|cjs|ts|py|sh|exe|cmd|bat|env|conf|cfg|ini|sock|db|sqlite)$/i.test(
+      value,
+    )
+  ) {
+    return true;
+  }
+  return false;
 }
 
 function checkKeyValueSecret(
@@ -101,12 +158,13 @@ function checkKeyValueSecret(
   value: string,
   isHeader: boolean,
 ): { rule: string; secretForPreview: string } | null {
-  if (isEnvReference(value)) return null;
-
+  // Always check explicit provider patterns first so mixing `${VAR}` or `_dummy_` cannot hide a real token
   const provider = matchProviderRule(value);
   if (provider) {
     return { rule: provider.rule, secretForPreview: provider.rawMatch };
   }
+
+  if (isEnvReference(value)) return null;
 
   if (isHeader && /^authorization$/i.test(key)) {
     const authMatch = /^(?:Bearer|Basic)\s+(\S+)$/i.exec(value.trim());
@@ -129,16 +187,78 @@ function checkKeyValueSecret(
   return null;
 }
 
+function parseUrlForScanning(rawUrl: string): URL | null {
+  try {
+    return new URL(rawUrl);
+  } catch {
+    // Sanitize ${...} placeholders ONLY in the authority host/port segment so ${PASS} is preserved
+    const sanitized = rawUrl.replace(
+      /^([a-z][a-z0-9+.-]*:\/\/(?:[^/?#@]*@)?)([^/?#]*)/i,
+      (_full, prefix: string, hostPort: string) =>
+        `${prefix}${hostPort
+          .replace(/:\$\{[A-Za-z0-9_.:-]+\}/g, ':0')
+          .replace(/\$\{[A-Za-z0-9_.:-]+\}/g, 'env-host')}`,
+    );
+    try {
+      return new URL(sanitized);
+    } catch {
+      return null;
+    }
+  }
+}
+
 function scanUrlSecrets(
   serverName: string,
   rawUrl: string,
+  locationPrefix = 'url',
 ): SecretFinding[] {
   const findings: SecretFinding[] = [];
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl);
-  } catch {
+  const parsed = parseUrlForScanning(rawUrl);
+  if (!parsed) {
+    const provider = matchProviderRule(rawUrl);
+    if (provider) {
+      findings.push({
+        server: serverName,
+        location: locationPrefix,
+        rule: provider.rule,
+        preview: maskSecretValue(provider.rawMatch),
+      });
+    }
     return findings;
+  }
+
+  for (const pathProvider of matchAllProviderRules(parsed.pathname)) {
+    findings.push({
+      server: serverName,
+      location: `${locationPrefix} (path)`,
+      rule: pathProvider.rule,
+      preview: maskSecretValue(pathProvider.rawMatch),
+    });
+  }
+
+  if (parsed.username) {
+    let decodedUser = parsed.username;
+    try {
+      decodedUser = decodeURIComponent(parsed.username);
+    } catch {
+      // keep raw
+    }
+    const provider = matchProviderRule(decodedUser);
+    if (provider) {
+      findings.push({
+        server: serverName,
+        location: `${locationPrefix} (username)`,
+        rule: provider.rule,
+        preview: maskSecretValue(provider.rawMatch),
+      });
+    } else if (!parsed.password && decodedUser.length >= 20 && !isEnvReference(decodedUser)) {
+      findings.push({
+        server: serverName,
+        location: `${locationPrefix} (username)`,
+        rule: 'url-credential',
+        preview: maskSecretValue(decodedUser),
+      });
+    }
   }
 
   if (parsed.password) {
@@ -151,7 +271,7 @@ function scanUrlSecrets(
     if (!isEnvReference(decodedPassword)) {
       findings.push({
         server: serverName,
-        location: 'url (password)',
+        location: `${locationPrefix} (password)`,
         rule: 'url-credential',
         preview: maskSecretValue(decodedPassword),
       });
@@ -159,27 +279,84 @@ function scanUrlSecrets(
   }
 
   for (const [paramKey, paramVal] of parsed.searchParams.entries()) {
-    if (!SENSITIVE_QUERY_KEYS.has(paramKey.toLowerCase())) continue;
-    if (isEnvReference(paramVal)) continue;
-
     const provider = matchProviderRule(paramVal);
     if (provider) {
       findings.push({
         server: serverName,
-        location: `url?${paramKey}`,
+        location: `${locationPrefix}?${paramKey}`,
         rule: provider.rule,
         preview: maskSecretValue(provider.rawMatch),
       });
-    } else if (paramVal.length >= 12) {
+      continue;
+    }
+
+    const isSensitiveParam =
+      SENSITIVE_QUERY_KEYS.has(paramKey.toLowerCase()) ||
+      SENSITIVE_KEY_PATTERN.test(paramKey);
+    if (isSensitiveParam && !isEnvReference(paramVal) && paramVal.length >= 12) {
       findings.push({
         server: serverName,
-        location: `url?${paramKey}`,
+        location: `${locationPrefix}?${paramKey}`,
         rule: 'url-query-secret',
         preview: maskSecretValue(paramVal),
       });
     }
   }
 
+  const rawHash = parsed.hash.replace(/^#/, '');
+  if (rawHash) {
+    const hashParams = new URLSearchParams(rawHash.includes('=') ? rawHash : '');
+    let matchedInHashParams = false;
+    for (const [paramKey, paramVal] of hashParams.entries()) {
+      const provider = matchProviderRule(paramVal);
+      if (provider) {
+        findings.push({
+          server: serverName,
+          location: `${locationPrefix}#${paramKey}`,
+          rule: provider.rule,
+          preview: maskSecretValue(provider.rawMatch),
+        });
+        matchedInHashParams = true;
+        continue;
+      }
+      const isSensitiveParam =
+        SENSITIVE_QUERY_KEYS.has(paramKey.toLowerCase()) ||
+        SENSITIVE_KEY_PATTERN.test(paramKey);
+      if (isSensitiveParam && !isEnvReference(paramVal) && paramVal.length >= 12) {
+        findings.push({
+          server: serverName,
+          location: `${locationPrefix}#${paramKey}`,
+          rule: 'url-fragment-secret',
+          preview: maskSecretValue(paramVal),
+        });
+        matchedInHashParams = true;
+      }
+    }
+    if (!matchedInHashParams) {
+      for (const hit of matchAllProviderRules(rawHash)) {
+        findings.push({
+          server: serverName,
+          location: `${locationPrefix} (fragment)`,
+          rule: hit.rule,
+          preview: maskSecretValue(hit.rawMatch),
+        });
+      }
+    }
+  }
+
+  return findings;
+}
+
+function scanEmbeddedUrlInValue(
+  serverName: string,
+  location: string,
+  rawValue: string,
+): SecretFinding[] {
+  const findings: SecretFinding[] = [];
+  const globalUrlRe = new RegExp(URL_WITH_SCHEME_REGEX.source, 'gi');
+  for (const match of rawValue.matchAll(globalUrlRe)) {
+    findings.push(...scanUrlSecrets(serverName, match[0], location));
+  }
   return findings;
 }
 
@@ -206,12 +383,30 @@ export function scanMcpSecrets(
               rule: hit.rule,
               preview: maskSecretValue(hit.secretForPreview),
             });
+          } else {
+            findings.push(
+              ...scanEmbeddedUrlInValue(serverName, `headers.${headerKey}`, headerVal),
+            );
           }
         }
       }
 
       findings.push(...scanUrlSecrets(serverName, server.url));
     } else {
+      const cmdProvider = matchProviderRule(server.command);
+      if (cmdProvider) {
+        findings.push({
+          server: serverName,
+          location: 'command',
+          rule: cmdProvider.rule,
+          preview: maskSecretValue(cmdProvider.rawMatch),
+        });
+      } else {
+        findings.push(
+          ...scanEmbeddedUrlInValue(serverName, 'command', server.command),
+        );
+      }
+
       if (server.env) {
         for (const [envKey, envVal] of Object.entries(server.env)) {
           const hit = checkKeyValueSecret(envKey, envVal, false);
@@ -222,6 +417,10 @@ export function scanMcpSecrets(
               rule: hit.rule,
               preview: maskSecretValue(hit.secretForPreview),
             });
+          } else {
+            findings.push(
+              ...scanEmbeddedUrlInValue(serverName, `env.${envKey}`, envVal),
+            );
           }
         }
       }
@@ -242,19 +441,44 @@ export function scanMcpSecrets(
             });
             continue;
           }
-        }
-
-        if (!isEnvReference(arg)) {
-          const provider = matchProviderRule(arg);
-          if (provider) {
-            findings.push({
-              server: serverName,
-              location: `args[${i}]`,
-              rule: provider.rule,
-              preview: maskSecretValue(provider.rawMatch),
-            });
+          const urlHits = scanEmbeddedUrlInValue(serverName, `args[${i}]`, rawVal);
+          if (urlHits.length > 0) {
+            findings.push(...urlHits);
+            continue;
           }
         }
+
+        // Two-arg CLI flag form: ["--api-key", "<secret>"]
+        if (eqIdx === -1 && /^--?[A-Za-z0-9_.-]+$/.test(arg) && i + 1 < server.args.length) {
+          const nextArg = server.args[i + 1] ?? '';
+          if (nextArg && !nextArg.startsWith('-')) {
+            const flagKey = arg.replace(/^-+/, '');
+            const pairHit = checkKeyValueSecret(flagKey, nextArg, false);
+            if (pairHit) {
+              findings.push({
+                server: serverName,
+                location: `args[${i + 1}]`,
+                rule: pairHit.rule,
+                preview: maskSecretValue(pairHit.secretForPreview),
+              });
+              i += 1;
+              continue;
+            }
+          }
+        }
+
+        const provider = matchProviderRule(arg);
+        if (provider) {
+          findings.push({
+            server: serverName,
+            location: `args[${i}]`,
+            rule: provider.rule,
+            preview: maskSecretValue(provider.rawMatch),
+          });
+          continue;
+        }
+
+        findings.push(...scanEmbeddedUrlInValue(serverName, `args[${i}]`, arg));
       }
     }
   }
@@ -267,7 +491,77 @@ function redactUrl(rawUrl: string): string {
   try {
     parsed = new URL(rawUrl);
   } catch {
-    return rawUrl;
+    // Regex fallback for URLs with ${PORT} or template placeholders where URL() throws
+    let replaced = rawUrl.replace(
+      /^([a-z][a-z0-9+.-]*:\/\/)([^:@\/\s]+):([^@\/\s]+)@/i,
+      (full, scheme: string, user: string, pass: string) => {
+        if (isEnvReference(pass)) return full;
+        return `${scheme}${user}:${maskSecretValue(pass)}@`;
+      },
+    );
+    replaced = replaced.replace(
+      /^([a-z][a-z0-9+.-]*:\/\/)([^:@\/\s]+)@/i,
+      (full, scheme: string, user: string) => {
+        const prov = matchProviderRule(user);
+        if (prov || (user.length >= 20 && !isEnvReference(user))) {
+          return `${scheme}${maskSecretValue(prov ? prov.rawMatch : user)}@`;
+        }
+        return full;
+      },
+    );
+    replaced = replaced.replace(
+      /([?&#]([^=&#\s]+)=)([^&#\s]+)/gi,
+      (full, prefix: string, paramKey: string, rawParamVal: string) => {
+        let decoded = rawParamVal;
+        try {
+          decoded = decodeURIComponent(rawParamVal);
+        } catch {
+          // keep raw
+        }
+        const cleanKey = paramKey.replace(/^\?/, '');
+        const prov = matchProviderRule(decoded);
+        if (prov) {
+          return `${prefix}${maskSecretValue(prov.rawMatch)}`;
+        }
+        const isSensitiveParam =
+          SENSITIVE_QUERY_KEYS.has(cleanKey.toLowerCase()) ||
+          SENSITIVE_KEY_PATTERN.test(cleanKey);
+        if (isSensitiveParam && !isEnvReference(decoded) && decoded.length >= 12) {
+          return `${prefix}${maskSecretValue(decoded)}`;
+        }
+        return full;
+      },
+    );
+    for (const baseRe of [...GITHUB_TOKEN_PATTERNS, ...API_KEY_PREFIX_PATTERNS]) {
+      replaced = replaced.replace(new RegExp(baseRe.source, 'g'), (m) =>
+        maskSecretValue(m),
+      );
+    }
+    return replaced;
+  }
+
+  let changed = false;
+
+  for (const pathProvider of matchAllProviderRules(parsed.pathname)) {
+    parsed.pathname = parsed.pathname.replace(
+      pathProvider.rawMatch,
+      maskSecretValue(pathProvider.rawMatch),
+    );
+    changed = true;
+  }
+
+  if (parsed.username) {
+    let decodedUser = parsed.username;
+    try {
+      decodedUser = decodeURIComponent(parsed.username);
+    } catch {
+      // keep raw
+    }
+    const prov = matchProviderRule(decodedUser);
+    if (prov || (!parsed.password && decodedUser.length >= 20 && !isEnvReference(decodedUser))) {
+      parsed.username = maskSecretValue(prov ? prov.rawMatch : decodedUser);
+      changed = true;
+    }
   }
 
   if (parsed.password) {
@@ -279,34 +573,82 @@ function redactUrl(rawUrl: string): string {
     }
     if (!isEnvReference(decoded)) {
       parsed.password = maskSecretValue(decoded);
+      changed = true;
     }
   }
 
   for (const [key, val] of Array.from(parsed.searchParams.entries())) {
-    if (!SENSITIVE_QUERY_KEYS.has(key.toLowerCase())) continue;
-    if (isEnvReference(val)) continue;
     const provider = matchProviderRule(val);
-    if (provider || val.length >= 12) {
+    if (provider) {
+      parsed.searchParams.set(key, maskSecretValue(provider.rawMatch));
+      changed = true;
+      continue;
+    }
+    const isSensitiveParam =
+      SENSITIVE_QUERY_KEYS.has(key.toLowerCase()) ||
+      SENSITIVE_KEY_PATTERN.test(key);
+    if (isSensitiveParam && !isEnvReference(val) && val.length >= 12) {
       parsed.searchParams.set(key, maskSecretValue(val));
+      changed = true;
     }
   }
 
-  return parsed.toString();
+  if (parsed.hash) {
+    let nextHash = parsed.hash.replace(
+      /([#&]([^=&#\s]+)=)([^&#\s]+)/gi,
+      (full, prefix: string, key: string, rawVal: string) => {
+        let decoded = rawVal;
+        try {
+          decoded = decodeURIComponent(rawVal);
+        } catch {
+          // keep raw
+        }
+        const cleanKey = key.replace(/^\?/, '');
+        const provider = matchProviderRule(decoded);
+        if (provider) {
+          return `${prefix}${maskSecretValue(provider.rawMatch)}`;
+        }
+        const isSensitiveParam =
+          SENSITIVE_QUERY_KEYS.has(cleanKey.toLowerCase()) ||
+          SENSITIVE_KEY_PATTERN.test(cleanKey);
+        if (isSensitiveParam && !isEnvReference(decoded) && decoded.length >= 12) {
+          return `${prefix}${maskSecretValue(decoded)}`;
+        }
+        return full;
+      },
+    );
+    for (const hit of matchAllProviderRules(nextHash)) {
+      nextHash = nextHash.replace(hit.rawMatch, maskSecretValue(hit.rawMatch));
+    }
+    if (nextHash !== parsed.hash) {
+      parsed.hash = nextHash;
+      changed = true;
+    }
+  }
+
+  return changed ? parsed.toString() : rawUrl;
+}
+
+function redactAnyEmbeddedUrl(value: string): string {
+  return value.replace(
+    /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi,
+    (rawUrl) => redactUrl(rawUrl),
+  );
 }
 
 export function redactMcpConfig(mcp: McpConfig): McpConfig {
-  const redactedServers: McpConfig['servers'] = {};
+  const redactedServers: McpConfig['servers'] = Object.create(null);
 
   for (const [serverName, server] of Object.entries(mcp.servers)) {
+    if (RESERVED_MCP_SERVER_NAMES.has(serverName)) continue;
     if (isHttpMcpServer(server)) {
       const nextHeaders = server.headers ? { ...server.headers } : undefined;
       if (nextHeaders) {
         for (const [k, v] of Object.entries(nextHeaders)) {
-          if (
-            checkKeyValueSecret(k, v, true) ||
-            (SENSITIVE_KEY_PATTERN.test(k) && !isEnvReference(v) && !isLocalPathOrUrl(v))
-          ) {
+          if (checkKeyValueSecret(k, v, true)) {
             nextHeaders[k] = maskSecretValue(v);
+          } else {
+            nextHeaders[k] = redactAnyEmbeddedUrl(v);
           }
         }
       }
@@ -320,37 +662,55 @@ export function redactMcpConfig(mcp: McpConfig): McpConfig {
       const nextEnv = server.env ? { ...server.env } : undefined;
       if (nextEnv) {
         for (const [k, v] of Object.entries(nextEnv)) {
-          if (
-            checkKeyValueSecret(k, v, false) ||
-            (SENSITIVE_KEY_PATTERN.test(k) && !isEnvReference(v) && !isLocalPathOrUrl(v))
-          ) {
+          if (checkKeyValueSecret(k, v, false)) {
             nextEnv[k] = maskSecretValue(v);
+          } else {
+            nextEnv[k] = redactAnyEmbeddedUrl(v);
           }
         }
       }
 
-      const nextArgs = server.args.map((arg) => {
+      const nextArgs = [...server.args];
+      for (let i = 0; i < nextArgs.length; i += 1) {
+        const arg = nextArgs[i] ?? '';
         const eqIdx = arg.indexOf('=');
         if (eqIdx > 0) {
           const rawKey = arg.slice(0, eqIdx).replace(/^--+/, '');
           const rawVal = arg.slice(eqIdx + 1);
-          if (
-            checkKeyValueSecret(rawKey, rawVal, false) ||
-            (SENSITIVE_KEY_PATTERN.test(rawKey) &&
-              !isEnvReference(rawVal) &&
-              !isLocalPathOrUrl(rawVal))
-          ) {
-            return `${arg.slice(0, eqIdx)}=${maskSecretValue(rawVal)}`;
+          if (checkKeyValueSecret(rawKey, rawVal, false)) {
+            nextArgs[i] = `${arg.slice(0, eqIdx)}=${maskSecretValue(rawVal)}`;
+            continue;
+          }
+          nextArgs[i] = `${arg.slice(0, eqIdx)}=${redactAnyEmbeddedUrl(rawVal)}`;
+          continue;
+        }
+
+        if (eqIdx === -1 && /^--?[A-Za-z0-9_.-]+$/.test(arg) && i + 1 < nextArgs.length) {
+          const nextArg = nextArgs[i + 1] ?? '';
+          if (nextArg && !nextArg.startsWith('-')) {
+            const flagKey = arg.replace(/^-+/, '');
+            if (checkKeyValueSecret(flagKey, nextArg, false)) {
+              nextArgs[i + 1] = maskSecretValue(nextArg);
+              i += 1;
+              continue;
+            }
           }
         }
-        if (!isEnvReference(arg) && matchProviderRule(arg)) {
-          return maskSecretValue(arg);
+
+        if (matchProviderRule(arg)) {
+          nextArgs[i] = maskSecretValue(arg);
+          continue;
         }
-        return arg;
-      });
+        nextArgs[i] = redactAnyEmbeddedUrl(arg);
+      }
+
+      const nextCommand = matchProviderRule(server.command)
+        ? maskSecretValue(server.command)
+        : redactAnyEmbeddedUrl(server.command);
 
       redactedServers[serverName] = {
         ...server,
+        command: nextCommand,
         args: nextArgs,
         ...(nextEnv ? { env: nextEnv } : {}),
       };
@@ -363,6 +723,12 @@ export function redactMcpConfig(mcp: McpConfig): McpConfig {
 export function redactSecretsInText(text: string): string {
   let out = text;
 
+  // Mask PEM private key blocks (multiline raw or JSON-escaped)
+  out = out.replace(
+    /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:\\n|\r?\n|[^"'\n])*(?:-----END [A-Z0-9 ]*PRIVATE KEY-----)?/g,
+    '-----BEGIN PRIVATE KEY----- [REDACTED]',
+  );
+
   // Mask known provider token prefixes anywhere in diff text
   const tokenPatterns = [...GITHUB_TOKEN_PATTERNS, ...API_KEY_PREFIX_PATTERNS];
   for (const baseRe of tokenPatterns) {
@@ -370,12 +736,12 @@ export function redactSecretsInText(text: string): string {
     out = out.replace(globalRe, (match) => maskSecretValue(match));
   }
 
-  // Mask URL credentials / sensitive query parameters
-  out = out.replace(/https?:\/\/[^\s"'<>]+/gi, (rawUrl) => redactUrl(rawUrl));
+  // Mask URL credentials / sensitive query parameters for any URI scheme
+  out = out.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, (rawUrl) => redactUrl(rawUrl));
 
-  // Mask JSON key-value pairs with sensitive keys ("GITHUB_TOKEN": "...", "Authorization": "Bearer ...")
+  // Mask JSON key-value pairs with sensitive keys (supports escaped characters inside string values)
   out = out.replace(
-    /"([^"\\]+)"(\s*:\s*)"([^"\\]*)"/g,
+    /"([^"\\]+)"(\s*:\s*)"((?:[^"\\]|\\.)*)"/g,
     (full, key: string, sep: string, val: string) => {
       if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
         return `"${key}"${sep}"${maskSecretValue(val)}"`;
@@ -384,9 +750,9 @@ export function redactSecretsInText(text: string): string {
     },
   );
 
-  // Mask TOML key = "value" pairs with sensitive keys
+  // Mask TOML key = "value" or key = 'value' pairs with sensitive keys
   out = out.replace(
-    /^(\s*["']?([A-Za-z0-9_.-]+)["']?\s*=\s*)"([^"\n]*)"/gm,
+    /^(\s*["']?([A-Za-z0-9_.-]+)["']?\s*=\s*)"((?:[^"\n\\]|\\.)*)"/gm,
     (full, prefix: string, key: string, val: string) => {
       if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
         return `${prefix}"${maskSecretValue(val)}"`;
@@ -394,10 +760,63 @@ export function redactSecretsInText(text: string): string {
       return full;
     },
   );
-
-  // Mask CLI --sensitive-key=secret arguments
   out = out.replace(
-    /(^|[\s"'])(--?[A-Za-z0-9_.-]+)=([^\s"']+)/gm,
+    /^(\s*["']?([A-Za-z0-9_.-]+)["']?\s*=\s*)'([^'\n]*)'/gm,
+    (full, prefix: string, key: string, val: string) => {
+      if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
+        return `${prefix}'${maskSecretValue(val)}'`;
+      }
+      return full;
+    },
+  );
+
+  // Mask two-arg CLI flags in arrays: ["--api-key", "<secret>"] and ['--api-key', '<secret>']
+  out = out.replace(
+    /("(--?[A-Za-z0-9_.-]+)"\s*,\s*)"((?!-)(?:[^"\\]|\\.)+)"/g,
+    (full, prefix: string, flag: string, val: string) => {
+      const rawKey = flag.replace(/^-+/, '');
+      if (checkKeyValueSecret(rawKey, val, false)) {
+        return `${prefix}"${maskSecretValue(val)}"`;
+      }
+      return full;
+    },
+  );
+  out = out.replace(
+    /('(--?[A-Za-z0-9_.-]+)'\s*,\s*)'((?!-)[^']+)'/g,
+    (full, prefix: string, flag: string, val: string) => {
+      const rawKey = flag.replace(/^-+/, '');
+      if (checkKeyValueSecret(rawKey, val, false)) {
+        return `${prefix}'${maskSecretValue(val)}'`;
+      }
+      return full;
+    },
+  );
+
+  // Mask quoted inline CLI arguments that may contain spaces, e.g. "--api-key=super secret value" or '--api-key=...'
+  out = out.replace(
+    /"((?:--?)?[A-Za-z0-9_.-]+)=((?:[^"\\]|\\.)+)"/g,
+    (full, flag: string, val: string) => {
+      const rawKey = flag.replace(/^-+/, '');
+      if (checkKeyValueSecret(rawKey, val, false)) {
+        return `"${flag}=${maskSecretValue(val)}"`;
+      }
+      return full;
+    },
+  );
+  out = out.replace(
+    /'((?:--?)?[A-Za-z0-9_.-]+)=([^'\n]+)'/g,
+    (full, flag: string, val: string) => {
+      const rawKey = flag.replace(/^-+/, '');
+      if (checkKeyValueSecret(rawKey, val, false)) {
+        return `'${flag}=${maskSecretValue(val)}'`;
+      }
+      return full;
+    },
+  );
+
+  // Mask inline CLI --sensitive-key=secret and bare ENV=secret arguments
+  out = out.replace(
+    /(^|[\s"'])((?:--?)?[A-Za-z0-9_.-]+)=([^\s"']+)/gm,
     (full, prefix: string, flag: string, val: string) => {
       const rawKey = flag.replace(/^-+/, '');
       if (checkKeyValueSecret(rawKey, val, false)) {

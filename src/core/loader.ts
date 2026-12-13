@@ -24,6 +24,30 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
+export function isBinaryBuffer(buf: Buffer): boolean {
+  const sampleLen = Math.min(buf.length, 8192);
+  for (let i = 0; i < sampleLen; i += 1) {
+    if (buf[i] === 0) return true;
+  }
+  try {
+    new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
+function resolveConfinedDotaiPath(dotaiDir: string, configuredPath: string, label: string): string {
+  const resolved = path.resolve(dotaiDir, configuredPath);
+  const rel = path.relative(dotaiDir, resolved);
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(
+      `Invalid ${label} path "${configuredPath}": must stay inside ${DOTAI_DIR_NAME}/.`,
+    );
+  }
+  return resolved;
+}
+
 export function slugifyFilename(fileName: string): string {
   const base = path.basename(fileName, path.extname(fileName));
   return (
@@ -64,11 +88,20 @@ async function readSkillFilesRecursive(
       collected.push(...(await readSkillFilesRecursive(baseDir, fullPath)));
     } else if (entry.isFile()) {
       const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
-      const raw = stripBom(await fs.readFile(fullPath, 'utf8'));
-      collected.push({
-        relativePath: rel,
-        content: raw.replace(/\r\n/g, '\n'),
-      });
+      const buf = await fs.readFile(fullPath);
+      if (isBinaryBuffer(buf)) {
+        collected.push({
+          relativePath: rel,
+          content: '',
+          binaryContent: buf,
+        });
+      } else {
+        const raw = stripBom(buf.toString('utf8'));
+        collected.push({
+          relativePath: rel,
+          content: raw.replace(/\r\n/g, '\n'),
+        });
+      }
     }
   }
 
@@ -102,7 +135,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     config = DotaiConfigSchema.parse({});
   }
 
-  const rulesPath = path.join(dotaiDir, config.rulesDir);
+  const rulesPath = resolveConfinedDotaiPath(dotaiDir, config.rulesDir, 'rulesDir');
   const rules: RuleDocument[] = [];
   const usedRuleSlugs = new Set<string>();
   if (await fileExists(rulesPath)) {
@@ -128,7 +161,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     }
   }
 
-  const skillsPath = path.join(dotaiDir, config.skillsDir);
+  const skillsPath = resolveConfinedDotaiPath(dotaiDir, config.skillsDir, 'skillsDir');
   const skills: SkillDocument[] = [];
   const usedSkillSlugs = new Set<string>();
   if (await fileExists(skillsPath)) {
@@ -150,7 +183,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     }
   }
 
-  const mcpPath = path.join(dotaiDir, config.mcpFile);
+  const mcpPath = resolveConfinedDotaiPath(dotaiDir, config.mcpFile, 'mcpFile');
   let mcp: McpConfig = { servers: {} };
   if (await fileExists(mcpPath)) {
     const rawMcp = stripBom(await fs.readFile(mcpPath, 'utf8'));
@@ -165,7 +198,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     mcp = McpConfigSchema.parse(parsedJson);
   }
 
-  const ignorePath = path.join(dotaiDir, config.ignoreFile);
+  const ignorePath = resolveConfinedDotaiPath(dotaiDir, config.ignoreFile, 'ignoreFile');
   let ignorePatterns: string[] = [];
   if (await fileExists(ignorePath)) {
     const rawIgnore = stripBom(await fs.readFile(ignorePath, 'utf8'));
