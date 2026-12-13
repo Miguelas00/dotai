@@ -16,228 +16,599 @@ export function renderUiHtml(options: RenderUiOptions): string {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>dotai — Safe Sync &amp; AI Config Studio</title>
+  <title>dotai — Safe Sync</title>
   <style>
     :root {
-      --bg: #060913;
-      --bg-card: #0b1022;
-      --bg-card-2: #0f172a;
-      --border: #1e293b;
-      --border-strong: #334155;
-      --text: #e2e8f0;
-      --muted: #94a3b8;
-      --accent: #6366f1;
-      --cyan: #00D2FF;
-      --green: #34d399;
-      --amber: #fbbf24;
-      --red: #f87171;
+      --bg: #fafafa;
+      --surface: #ffffff;
+      --surface-muted: #f4f4f5;
+      --border: #e4e4e7;
+      --border-strong: #d4d4d8;
+      --fg: #18181b;
+      --fg-secondary: #52525b;
+      --fg-muted: #71717a;
+      --primary-bg: #18181b;
+      --primary-fg: #ffffff;
+      --green: #15803d;
+      --green-bg: #f0fdf4;
+      --green-border: #bbf7d0;
+      --amber: #b45309;
+      --amber-bg: #fffbeb;
+      --amber-border: #fde68a;
+      --red: #b91c1c;
+      --red-bg: #fef2f2;
+      --red-border: #fecaca;
+      --blue: #1d4ed8;
+      --blue-bg: #eff6ff;
+      --blue-border: #bfdbfe;
       --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      --sans: 'Segoe UI', -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+      --sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
     }
+
+    html[data-theme="dark"] {
+      --bg: #09090b;
+      --surface: #111113;
+      --surface-muted: #18181b;
+      --border: #27272a;
+      --border-strong: #3f3f46;
+      --fg: #fafafa;
+      --fg-secondary: #a1a1aa;
+      --fg-muted: #71717a;
+      --primary-bg: #fafafa;
+      --primary-fg: #09090b;
+      --green: #4ade80;
+      --green-bg: #052e16;
+      --green-border: #14532d;
+      --amber: #fbbf24;
+      --amber-bg: #1c1404;
+      --amber-border: #78350f;
+      --red: #f87171;
+      --red-bg: #1f0d10;
+      --red-border: #7f1d1d;
+      --blue: #60a5fa;
+      --blue-bg: #0c192c;
+      --blue-border: #1e3a8a;
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: var(--sans);
-      background:
-        radial-gradient(900px 420px at 10% -10%, rgba(99, 102, 241, 0.16), transparent 60%),
-        radial-gradient(800px 380px at 90% 0%, rgba(0, 210, 255, 0.12), transparent 60%),
-        var(--bg);
-      color: var(--text);
-      line-height: 1.45;
-      min-height: 100vh;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.5;
+      font-size: 14px;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 1240px; margin: 0 auto; padding: 20px 20px 48px; }
+    .wrap {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 24px 56px;
+    }
+
+    /* Flat Header */
     .topbar {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 14px 18px;
-      background: rgba(11, 16, 34, 0.9);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      margin-bottom: 18px;
-      backdrop-filter: blur(8px);
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 20px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.02em; color: #fff; }
-    .pill {
-      display: inline-flex; align-items: center; gap: 5px;
-      font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px;
-      background: rgba(99, 102, 241, 0.18); border: 1px solid rgba(99, 102, 241, 0.45);
-      color: #c7d2fe;
+    .brand {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      flex-wrap: wrap;
     }
-    .path-badge {
-      font-family: var(--mono); font-size: 12px; color: var(--muted);
-      background: #090e1d; border: 1px solid var(--border);
-      padding: 4px 10px; border-radius: 8px; max-width: 440px;
-      overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
     }
-    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .ver {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--fg-muted);
+    }
+    .path-text {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--fg-secondary);
+      padding-left: 10px;
+      border-left: 1px solid var(--border);
+      max-width: 380px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
     .segmented {
-      display: inline-flex; background: #090e1d; border: 1px solid var(--border);
-      border-radius: 9px; padding: 2px;
+      display: inline-flex;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 2px;
     }
     .segmented button {
-      border: 0; background: transparent; color: var(--muted);
-      font-size: 12px; font-weight: 600; padding: 6px 11px; border-radius: 7px;
-      cursor: pointer; transition: 0.15s ease;
+      border: 0;
+      background: transparent;
+      color: var(--fg-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 4px 10px;
+      border-radius: 4px;
+      cursor: pointer;
     }
-    .segmented button.active { background: var(--accent); color: #fff; }
+    .segmented button.active {
+      background: var(--surface);
+      color: var(--fg);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      font-weight: 600;
+    }
+
+    /* Buttons */
     .btn {
-      border: 1px solid var(--border-strong); background: var(--bg-card-2); color: var(--text);
-      font-size: 13px; font-weight: 600; padding: 8px 14px; border-radius: 9px;
-      cursor: pointer; transition: 0.15s ease; display: inline-flex; align-items: center; gap: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--fg);
+      font-size: 12.5px;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.12s ease, border-color 0.12s ease;
     }
-    .btn:hover:not(:disabled) { border-color: var(--cyan); color: #fff; }
-    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn:hover:not(:disabled) {
+      background: var(--surface-muted);
+    }
+    .btn:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
     .btn-primary {
-      background: linear-gradient(135deg, #6366f1, #2563eb);
-      border-color: rgba(99, 102, 241, 0.6); color: #fff;
+      background: var(--primary-bg);
+      color: var(--primary-fg);
+      border-color: var(--primary-bg);
     }
-    .btn-primary:hover:not(:disabled) { filter: brightness(1.1); }
-    .btn-cyan {
-      background: rgba(0, 210, 255, 0.14);
-      border-color: rgba(0, 210, 255, 0.45); color: #7dd3fc;
+    .btn-primary:hover:not(:disabled) {
+      opacity: 0.88;
+      background: var(--primary-bg);
     }
-    .kpi-grid {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px;
+    .btn-sm {
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--fg-secondary);
+      font-size: 11.5px;
+      font-weight: 500;
+      padding: 3px 9px;
+      border-radius: 5px;
+      cursor: pointer;
     }
-    @media (max-width: 900px) { .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-    @media (max-width: 540px) { .kpi-grid { grid-template-columns: 1fr; } }
-    .card {
-      background: var(--bg-card); border: 1px solid var(--border);
-      border-radius: 14px; padding: 16px 18px;
+    .btn-sm:hover:not(:disabled) {
+      background: var(--surface-muted);
+      color: var(--fg);
     }
-    .kpi-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-    .kpi-value { font-size: 28px; font-weight: 700; margin: 6px 0 4px; color: #fff; }
-    .kpi-sub { font-size: 12px; color: var(--muted); }
+    .btn-sm:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    /* Alerts */
+    .alert-banner {
+      display: none;
+      background: var(--red-bg);
+      border: 1px solid var(--red-border);
+      border-left: 3px solid var(--red);
+      border-radius: 6px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+    }
+    .alert-banner.show { display: block; }
+    .alert-title {
+      font-weight: 600;
+      font-size: 13px;
+      color: var(--red);
+      margin-bottom: 4px;
+    }
+    .alert-item {
+      font-family: var(--mono);
+      font-size: 12px;
+      color: var(--fg);
+      margin: 2px 0;
+    }
+    .alert-hint {
+      font-size: 12px;
+      color: var(--fg-secondary);
+      margin-top: 6px;
+    }
+
+    /* Summary Strip */
+    .summary-strip {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+    @media (max-width: 880px) {
+      .summary-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .stat {
+      padding: 12px 16px;
+      border-right: 1px solid var(--border);
+    }
+    .stat:last-child { border-right: 0; }
+    @media (max-width: 880px) {
+      .stat { border-bottom: 1px solid var(--border); }
+    }
+    .stat-label {
+      font-size: 11.5px;
+      color: var(--fg-muted);
+      font-weight: 500;
+    }
+    .stat-value {
+      font-size: 20px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      margin: 2px 0;
+    }
+    .stat-sub {
+      font-size: 11.5px;
+      color: var(--fg-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
     .score-good { color: var(--green); }
     .score-warn { color: var(--amber); }
     .score-bad { color: var(--red); }
 
-    .alert-banner {
-      display: none; background: rgba(248, 113, 113, 0.1);
-      border: 1px solid rgba(248, 113, 113, 0.5); border-radius: 12px;
-      padding: 14px 18px; margin-bottom: 18px;
+    /* Action & Migration Panel */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      margin-bottom: 16px;
     }
-    .alert-banner.show { display: block; }
-    .alert-title { font-weight: 700; color: var(--red); margin-bottom: 6px; font-size: 14px; }
-    .alert-item { font-family: var(--mono); font-size: 12px; color: #fecaca; margin: 3px 0; }
-
-    .action-strip {
-      display: grid; grid-template-columns: 1.2fr 1fr; gap: 14px; margin-bottom: 18px;
+    .toolbar-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 12px 16px;
     }
-    @media (max-width: 900px) { .action-strip { grid-template-columns: 1fr; } }
-    .card h2 {
-      margin: 0 0 10px; font-size: 15px; font-weight: 700; color: #fff;
-      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    .toolbar-row + .toolbar-row {
+      border-top: 1px solid var(--border);
+      background: var(--bg);
+      border-bottom-left-radius: 8px;
+      border-bottom-right-radius: 8px;
     }
-    .card p.desc { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
-    .migrate-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .migrate-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      font-size: 12.5px;
+      color: var(--fg-secondary);
+    }
     select {
-      background: #090e1d; color: var(--text); border: 1px solid var(--border-strong);
-      border-radius: 8px; padding: 8px 10px; font-size: 13px;
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px solid var(--border-strong);
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 12.5px;
     }
-    .arrow { color: var(--cyan); font-weight: 700; font-size: 16px; }
-    .quick-btns { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-
     .toast {
-      margin-top: 10px; font-size: 12px; font-family: var(--mono);
-      padding: 8px 10px; border-radius: 8px; background: #090e1d;
-      border: 1px solid var(--border); color: var(--muted); display: none;
+      margin: 0 16px 12px;
+      font-family: var(--mono);
+      font-size: 12px;
+      padding: 7px 10px;
+      border-radius: 6px;
+      background: var(--surface-muted);
+      border: 1px solid var(--border);
+      color: var(--fg-secondary);
+      display: none;
     }
     .toast.show { display: block; }
-    .toast.ok { border-color: rgba(52, 211, 153, 0.5); color: #a7f3d0; }
-    .toast.err { border-color: rgba(248, 113, 113, 0.5); color: #fecaca; }
-
-    .main-grid { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 14px; margin-bottom: 18px; }
-    @media (max-width: 960px) { .main-grid { grid-template-columns: 1fr; } }
-
-    .tools-list { display: flex; flex-direction: column; gap: 8px; }
-    .tool-row {
-      display: grid; grid-template-columns: auto 1fr auto auto; align-items: center; gap: 10px;
-      padding: 10px 12px; border-radius: 10px; background: #080d1c; border: 1px solid var(--border);
+    .toast.ok {
+      background: var(--green-bg);
+      border-color: var(--green-border);
+      color: var(--green);
     }
-    .tool-row.dim { opacity: 0.5; }
-    .tool-name { font-weight: 600; font-size: 13px; color: #fff; }
-    .tool-meta { font-size: 11px; color: var(--muted); font-family: var(--mono); }
-    .badge {
-      font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
-      border: 1px solid transparent; white-space: nowrap;
+    .toast.err {
+      background: var(--red-bg);
+      border-color: var(--red-border);
+      color: var(--red);
     }
-    .b-detected { background: rgba(0, 210, 255, 0.12); color: #7dd3fc; border-color: rgba(0, 210, 255, 0.35); }
-    .b-synced { background: rgba(52, 211, 153, 0.12); color: var(--green); border-color: rgba(52, 211, 153, 0.35); }
-    .b-pending { background: rgba(251, 191, 36, 0.12); color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
-    .b-conflict { background: rgba(244, 114, 182, 0.14); color: #f472b6; border-color: rgba(244, 114, 182, 0.4); }
-    .b-error { background: rgba(248, 113, 113, 0.15); color: var(--red); border-color: rgba(248, 113, 113, 0.4); }
-    .b-warn { background: rgba(251, 191, 36, 0.15); color: var(--amber); border-color: rgba(251, 191, 36, 0.4); }
-    .b-info { background: rgba(56, 189, 248, 0.12); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
 
-    .findings-list { display: flex; flex-direction: column; gap: 8px; max-height: 410px; overflow-y: auto; }
-    .finding-item {
-      padding: 10px 12px; border-radius: 10px; background: #080d1c; border: 1px solid var(--border);
+    /* Two-column Workspace */
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+      margin-bottom: 16px;
     }
-    .finding-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap; }
-    .finding-code { font-family: var(--mono); font-size: 11px; color: var(--muted); }
-    .finding-file { font-family: var(--mono); font-size: 12px; color: #fff; font-weight: 600; }
-    .finding-msg { font-size: 12px; color: var(--muted); }
+    @media (max-width: 900px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .panel-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      margin: 0;
+    }
+    .muted-count {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--fg-muted);
+    }
 
-    .diff-drawer { display: none; margin-bottom: 18px; }
+    /* Hairline Lists */
+    .list-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 9px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .list-row:last-child { border-bottom: 0; }
+    .list-row.dim { opacity: 0.45; }
+    .tool-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .tool-name {
+      font-size: 13px;
+      font-weight: 500;
+    }
+    .tool-path {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--fg-muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 240px;
+    }
+    .tool-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .tok {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--fg-muted);
+    }
+
+    /* Semantic Tags */
+    .tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--fg-secondary);
+      background: var(--surface-muted);
+      white-space: nowrap;
+    }
+    .tag-ok {
+      color: var(--green);
+      background: var(--green-bg);
+      border-color: var(--green-border);
+    }
+    .tag-warn {
+      color: var(--amber);
+      background: var(--amber-bg);
+      border-color: var(--amber-border);
+    }
+    .tag-err {
+      color: var(--red);
+      background: var(--red-bg);
+      border-color: var(--red-border);
+    }
+    .tag-info {
+      color: var(--blue);
+      background: var(--blue-bg);
+      border-color: var(--blue-border);
+    }
+
+    .findings-scroll {
+      max-height: 410px;
+      overflow-y: auto;
+    }
+    .finding-row {
+      padding: 10px 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .finding-row:last-child { border-bottom: 0; }
+    .finding-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 3px;
+      flex-wrap: wrap;
+    }
+    .finding-file {
+      font-family: var(--mono);
+      font-size: 12px;
+      font-weight: 600;
+    }
+    .finding-code {
+      font-family: var(--mono);
+      font-size: 11px;
+      color: var(--fg-muted);
+    }
+    .finding-msg {
+      font-size: 12.5px;
+      color: var(--fg-secondary);
+    }
+
+    /* Diff Drawer */
+    .diff-drawer { display: none; }
     .diff-drawer.show { display: block; }
+    .diff-box { padding: 12px 16px; }
     .diff-file {
-      border: 1px solid var(--border); border-radius: 10px; margin-top: 10px; overflow: hidden;
-      background: #070b17;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      margin-bottom: 10px;
+      overflow: hidden;
     }
+    .diff-file:last-child { margin-bottom: 0; }
     .diff-file-head {
-      padding: 8px 12px; background: #0d1428; border-bottom: 1px solid var(--border);
-      font-family: var(--mono); font-size: 12px; display: flex; justify-content: space-between;
+      padding: 6px 10px;
+      background: var(--surface-muted);
+      border-bottom: 1px solid var(--border);
+      font-family: var(--mono);
+      font-size: 11.5px;
+      display: flex;
+      justify-content: space-between;
     }
-    .diff-lines { font-family: var(--mono); font-size: 12px; padding: 8px 0; overflow-x: auto; }
-    .dl { padding: 1px 12px; white-space: pre; }
-    .dl-add { background: rgba(52, 211, 153, 0.12); color: #86efac; }
-    .dl-rem { background: rgba(248, 113, 113, 0.12); color: #fca5a5; }
-    .dl-ctx { color: var(--muted); }
+    .diff-lines {
+      font-family: var(--mono);
+      font-size: 11.5px;
+      padding: 6px 0;
+      overflow-x: auto;
+      background: var(--surface);
+    }
+    .dl { padding: 1px 10px; white-space: pre; }
+    .dl-add { background: var(--green-bg); color: var(--green); }
+    .dl-rem { background: var(--red-bg); color: var(--red); }
+    .dl-ctx { color: var(--fg-muted); }
 
-    .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+    /* Underline Tabs */
+    .tabs {
+      display: flex;
+      gap: 18px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--border);
+    }
     .tab-btn {
-      border: 1px solid var(--border); background: #080d1c; color: var(--muted);
-      padding: 6px 12px; border-radius: 8px; font-size: 12px; font-weight: 600; cursor: pointer;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      background: transparent;
+      color: var(--fg-muted);
+      padding: 10px 2px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
     }
-    .tab-btn.active { border-color: var(--cyan); color: #fff; background: rgba(0, 210, 255, 0.1); }
-    .asset-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 10px; }
+    .tab-btn:hover { color: var(--fg); }
+    .tab-btn.active {
+      color: var(--fg);
+      border-bottom-color: var(--fg);
+      font-weight: 600;
+    }
+
+    .asset-grid {
+      padding: 16px;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+      gap: 12px;
+    }
     .asset-card {
-      padding: 12px; border-radius: 10px; background: #080d1c; border: 1px solid var(--border);
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--bg);
     }
-    .asset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
-    .asset-title { font-weight: 700; font-size: 13px; color: #fff; }
-    .asset-sub { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .asset-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 4px;
+    }
+    .asset-title {
+      font-size: 13px;
+      font-weight: 600;
+      font-family: var(--mono);
+    }
+    .asset-sub {
+      font-size: 12px;
+      color: var(--fg-secondary);
+      margin-bottom: 8px;
+    }
     .asset-code {
-      font-family: var(--mono); font-size: 11px; color: #cbd5e1;
-      background: #050811; border: 1px solid var(--border); border-radius: 6px;
-      padding: 6px 8px; max-height: 90px; overflow: hidden; white-space: pre-wrap;
-    }
-    .btn-sm {
-      border: 1px solid var(--border-strong); background: var(--bg-card-2); color: var(--text);
-      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 7px; cursor: pointer;
-    }
-    .btn-sm:hover:not(:disabled) { border-color: var(--cyan); color: #fff; }
-    .btn-sm:disabled { opacity: 0.45; cursor: not-allowed; }
-    .btn-fix {
-      background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      color: var(--fg-secondary);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 8px;
+      max-height: 96px;
+      overflow: hidden;
+      white-space: pre-wrap;
     }
     .rule-editor {
-      width: 100%; min-height: 110px; font-family: var(--mono); font-size: 12px;
-      background: #050811; color: var(--text); border: 1px solid var(--cyan);
-      border-radius: 6px; padding: 8px; resize: vertical; margin-bottom: 8px;
+      width: 100%;
+      min-height: 110px;
+      font-family: var(--mono);
+      font-size: 12px;
+      background: var(--surface);
+      color: var(--fg);
+      border: 1px solid var(--fg);
+      border-radius: 5px;
+      padding: 8px;
+      resize: vertical;
+      margin-bottom: 8px;
     }
-    .warn-strip {
-      grid-column: 1 / -1; padding: 10px 12px; border-radius: 10px;
-      background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.4);
-      color: #fde68a; font-size: 12px;
+    .notice-strip {
+      grid-column: 1 / -1;
+      padding: 9px 12px;
+      border-radius: 6px;
+      background: var(--amber-bg);
+      border: 1px solid var(--amber-border);
+      color: var(--amber);
+      font-size: 12px;
     }
-    .empty-note { color: var(--muted); font-size: 13px; padding: 8px 0; }
+    .notice-info {
+      background: var(--surface-muted);
+      border-color: var(--border);
+      color: var(--fg-secondary);
+    }
+    .empty-note {
+      padding: 16px;
+      color: var(--fg-muted);
+      font-size: 13px;
+    }
   </style>
 </head>
 <body>
@@ -245,9 +616,8 @@ export function renderUiHtml(options: RenderUiOptions): string {
     <header class="topbar">
       <div class="brand">
         <h1>dotai</h1>
-        <span class="pill">v${safeVersion}</span>
-        <span class="pill" data-i18n="safeSyncBadge">Safe Sync UI</span>
-        <span id="rootPathBadge" class="path-badge" title="">...</span>
+        <span class="ver">v${safeVersion}</span>
+        <span id="rootPathBadge" class="path-text" title="">...</span>
       </div>
       <div class="controls">
         <div class="segmented" role="group" aria-label="Scope">
@@ -258,6 +628,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
           <button id="langEnBtn" type="button">EN</button>
           <button id="langEsBtn" type="button">ES</button>
         </div>
+        <button id="themeToggleBtn" class="btn" type="button" title="Toggle theme">&#9680;</button>
         <button id="refreshBtn" class="btn" type="button" data-i18n="refresh">Refresh</button>
       </div>
     </header>
@@ -265,14 +636,14 @@ export function renderUiHtml(options: RenderUiOptions): string {
     <section id="secretBanner" class="alert-banner" role="alert">
       <div class="alert-title" data-i18n="secretBannerTitle">Safe Sync blocked writing: hardcoded secrets detected in MCP config</div>
       <div id="secretBannerItems"></div>
-      <div class="kpi-sub" style="margin-top:6px;color:#fecaca;" data-i18n="secretBannerHint">Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing.</div>
+      <div class="alert-hint" data-i18n="secretBannerHint">Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing.</div>
     </section>
 
     <section id="unicodeBanner" class="alert-banner" role="alert">
       <div class="alert-title" data-i18n="unicodeBannerTitle">Safe Sync blocked writing: hidden Unicode prompt-injection characters detected</div>
       <div id="unicodeBannerItems"></div>
       <div style="margin-top:8px;">
-        <button id="unicodeFixBtn" class="btn btn-sm btn-fix" type="button" data-i18n="stripUnicodeBtn">Strip Hidden Unicode (Auto-Fix)</button>
+        <button id="unicodeFixBtn" class="btn-sm" type="button" data-i18n="stripUnicodeBtn">Strip Hidden Unicode (Auto-Fix)</button>
       </div>
     </section>
 
@@ -280,101 +651,95 @@ export function renderUiHtml(options: RenderUiOptions): string {
       <div class="alert-title" data-i18n="lockBannerTitle">Safe Sync blocked writing: MCP or skill changes differ from .dotai/lock.json</div>
       <div id="lockBannerItems"></div>
       <div style="margin-top:8px;">
-        <button id="approveLockBtn" class="btn btn-sm btn-fix" type="button" data-i18n="approveLockBtn">Approve &amp; Update Lockfile</button>
+        <button id="approveLockBtn" class="btn-sm" type="button" data-i18n="approveLockBtn">Approve &amp; Update Lockfile</button>
       </div>
     </section>
 
-    <section class="kpi-grid">
-      <div class="card">
-        <div class="kpi-label" data-i18n="kpiHealth">Safe Sync Score</div>
-        <div id="kpiScore" class="kpi-value">--</div>
-        <div id="kpiScoreSub" class="kpi-sub">...</div>
+    <section class="summary-strip">
+      <div class="stat">
+        <div class="stat-label" data-i18n="kpiHealth">Health Score</div>
+        <div id="kpiScore" class="stat-value">--</div>
+        <div id="kpiScoreSub" class="stat-sub">...</div>
       </div>
-      <div class="card">
-        <div class="kpi-label" data-i18n="kpiTools">Detected AI Tools</div>
-        <div id="kpiDetected" class="kpi-value">--</div>
-        <div id="kpiDetectedSub" class="kpi-sub">...</div>
+      <div class="stat">
+        <div class="stat-label" data-i18n="kpiTools">Detected Tools</div>
+        <div id="kpiDetected" class="stat-value">--</div>
+        <div id="kpiDetectedSub" class="stat-sub">...</div>
       </div>
-      <div class="card">
-        <div class="kpi-label" data-i18n="kpiAssets">.dotai/ Assets</div>
-        <div id="kpiAssets" class="kpi-value">--</div>
-        <div id="kpiAssetsSub" class="kpi-sub">...</div>
+      <div class="stat">
+        <div class="stat-label" data-i18n="kpiAssets">.dotai/ Source</div>
+        <div id="kpiAssets" class="stat-value">--</div>
+        <div id="kpiAssetsSub" class="stat-sub">...</div>
       </div>
-      <div class="card">
-        <div class="kpi-label" data-i18n="kpiTokens">Context Budget</div>
-        <div id="kpiTokens" class="kpi-value">--</div>
-        <div id="kpiTokensSub" class="kpi-sub">...</div>
+      <div class="stat">
+        <div class="stat-label" data-i18n="kpiTokens">Context Budget</div>
+        <div id="kpiTokens" class="stat-value">--</div>
+        <div id="kpiTokensSub" class="stat-sub">...</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label" data-i18n="kpiIntegrity">Integrity</div>
+        <div style="margin-top:6px;"><span id="lockStatusPill" class="tag">Unlocked</span></div>
+        <div class="stat-sub" style="margin-top:4px;">.dotai/lock.json</div>
       </div>
     </section>
 
-    <section class="action-strip">
-      <div class="card">
-        <h2>
-          <span data-i18n="migrateTitle">1-Click Migration</span>
-          <span class="pill" data-i18n="migrateTag">Import &amp; Sync</span>
-        </h2>
-        <p class="desc" data-i18n="migrateDesc">Copy existing rules, skills, and MCP servers from one AI tool into another without memorizing CLI commands.</p>
+    <section class="panel">
+      <div class="toolbar-row">
+        <div class="btn-group">
+          <button id="syncBtn" class="btn btn-primary" type="button" data-i18n="syncBtn">Sync Selected</button>
+          <button id="diffBtn" class="btn" type="button" data-i18n="diffBtn">Preview Diff</button>
+          <button id="importBtn" class="btn" type="button" data-i18n="importBtn">Import Detected</button>
+          <button id="lockBtn" class="btn" type="button" data-i18n="lockBtn">Lock Configs</button>
+          <button id="initBtn" class="btn" type="button" data-i18n="initBtn">Initialize .dotai/</button>
+        </div>
+      </div>
+      <div class="toolbar-row">
         <div class="migrate-row">
+          <span data-i18n="migrateLabel">Migrate:</span>
           <select id="migrateFrom"></select>
-          <span class="arrow">&rarr;</span>
+          <span>&rarr;</span>
           <select id="migrateTo"></select>
           <select id="migrateConflict">
-            <option value="skip" data-i18n="conflictSkip">Skip existing manual files</option>
+            <option value="skip" data-i18n="conflictSkip">Skip unmanaged files</option>
             <option value="overwrite" data-i18n="conflictOverwrite">Overwrite existing</option>
           </select>
-          <button id="migrateBtn" class="btn btn-primary" type="button" data-i18n="migrateBtn">Migrate Now</button>
+          <button id="migrateBtn" class="btn" type="button" data-i18n="migrateBtn">Migrate</button>
         </div>
-        <div id="migrateToast" class="toast"></div>
       </div>
-
-      <div class="card">
-        <h2>
-          <span data-i18n="actionsTitle">Workspace Actions</span>
-          <span id="lockStatusPill" class="pill">Unlocked</span>
-        </h2>
-        <p class="desc" data-i18n="actionsDesc">Manage your single source of truth for the checked tools below.</p>
-        <div class="quick-btns">
-          <button id="initBtn" class="btn btn-cyan" type="button" data-i18n="initBtn">Initialize .dotai/</button>
-          <button id="importBtn" class="btn" type="button" data-i18n="importBtn">Import Detected</button>
-          <button id="diffBtn" class="btn" type="button" data-i18n="diffBtn">Preview Diff</button>
-          <button id="lockBtn" class="btn" type="button" data-i18n="lockBtn">Lock Configs</button>
-          <button id="syncBtn" class="btn btn-primary" type="button" data-i18n="syncBtn">Sync Selected</button>
-        </div>
-        <div id="actionToast" class="toast"></div>
-      </div>
+      <div id="actionToast" class="toast"></div>
+      <div id="migrateToast" class="toast"></div>
     </section>
 
-    <section id="diffDrawer" class="card diff-drawer">
-      <h2>
-        <span data-i18n="diffTitle">Pending Changes Preview</span>
-        <button id="closeDiffBtn" class="btn" type="button" data-i18n="close">Close</button>
-      </h2>
-      <div id="diffContent"></div>
+    <section id="diffDrawer" class="panel diff-drawer">
+      <div class="panel-head">
+        <h2 class="panel-title" data-i18n="diffTitle">Pending Changes</h2>
+        <button id="closeDiffBtn" class="btn-sm" type="button" data-i18n="close">Close</button>
+      </div>
+      <div id="diffContent" class="diff-box"></div>
     </section>
 
     <section class="main-grid">
-      <div class="card">
-        <h2>
-          <span data-i18n="toolsTitle">AI Tools Matrix</span>
-          <span id="toolsScopeLabel" class="pill">Project</span>
-        </h2>
-        <div id="toolsList" class="tools-list"></div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title" data-i18n="toolsTitle">AI Tools</h2>
+          <span id="toolsScopeLabel" class="muted-count">Project</span>
+        </div>
+        <div id="toolsList"></div>
       </div>
 
-      <div class="card">
-        <h2>
-          <span data-i18n="findingsTitle">Audit &amp; Drift Checks</span>
-          <span style="display:flex;align-items:center;gap:6px;">
-            <button id="autoFixBtn" class="btn-sm btn-fix" type="button" data-i18n="autoFixBtn" disabled>Auto-Fix</button>
-            <span id="findingsBadge" class="pill">0</span>
-          </span>
-        </h2>
-        <div id="findingsList" class="findings-list"></div>
+      <div class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title" data-i18n="findingsTitle">Audit &amp; Security</h2>
+          <div class="btn-group">
+            <button id="autoFixBtn" class="btn-sm" type="button" data-i18n="autoFixBtn" disabled>Auto-Fix</button>
+            <span id="findingsBadge" class="muted-count">0</span>
+          </div>
+        </div>
+        <div id="findingsList" class="findings-scroll"></div>
       </div>
     </section>
 
-    <section class="card">
-      <h2 data-i18n="assetsTitle">Source Assets (.dotai/)</h2>
+    <section class="panel">
       <div class="tabs">
         <button class="tab-btn active" data-tab="rules" type="button" data-i18n="tabRules">Rules</button>
         <button class="tab-btn" data-tab="skills" type="button" data-i18n="tabSkills">Skills</button>
@@ -391,6 +756,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
       var state = null;
       var currentScope = ${safeDefaultScope};
       var currentLang = (navigator.language || '').toLowerCase().indexOf('es') === 0 ? 'es' : 'en';
+      var currentTheme = 'light';
+      try {
+        var savedTheme = localStorage.getItem('dotai-ui-theme');
+        if (savedTheme === 'dark' || savedTheme === 'light') currentTheme = savedTheme;
+      } catch (e) {}
       var currentTab = 'rules';
       var selectedTargets = {};
       var editingSlug = null;
@@ -399,9 +769,8 @@ export function renderUiHtml(options: RenderUiOptions): string {
 
       var I18N = {
         en: {
-          safeSyncBadge: 'Safe Sync UI',
           scopeProject: 'Project',
-          scopeGlobal: 'Global (PC)',
+          scopeGlobal: 'Global',
           refresh: 'Refresh',
           secretBannerTitle: 'Safe Sync blocked writing: hardcoded secrets detected in MCP config',
           secretBannerHint: 'Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing.',
@@ -409,35 +778,31 @@ export function renderUiHtml(options: RenderUiOptions): string {
           stripUnicodeBtn: 'Strip Hidden Unicode (Auto-Fix)',
           lockBannerTitle: 'Safe Sync blocked writing: MCP or skill changes differ from .dotai/lock.json',
           approveLockBtn: 'Approve & Update Lockfile',
+          kpiHealth: 'Health Score',
+          kpiTools: 'Detected Tools',
+          kpiAssets: '.dotai/ Source',
+          kpiTokens: 'Context Budget',
+          kpiIntegrity: 'Integrity',
           lockBtn: 'Lock Configs',
           lockLocked: 'Locked',
           lockUnlocked: 'Unlocked',
-          lockDrift: 'Lock Drift',
+          lockDrift: 'Drift',
           probeMcpBtn: 'Measure MCP Tokens (tools/list)',
           probingMcp: 'Probing MCP servers...',
           probeSummaryTitle: 'Measured MCP Token Tax',
           autoFixBtn: 'Auto-Fix',
-          kpiHealth: 'Safe Sync Score',
-          kpiTools: 'Detected AI Tools',
-          kpiAssets: '.dotai/ Assets',
-          kpiTokens: 'Context Budget',
-          migrateTitle: '1-Click Migration',
-          migrateTag: 'Import & Sync',
-          migrateDesc: 'Copy existing rules, skills, and MCP servers from one AI tool into another without memorizing CLI commands.',
+          migrateLabel: 'Migrate:',
           conflictSkip: 'Skip unmanaged files',
           conflictOverwrite: 'Overwrite existing',
-          migrateBtn: 'Migrate Now',
-          actionsTitle: 'Workspace Actions',
-          actionsDesc: 'Manage your single source of truth for the checked tools below.',
+          migrateBtn: 'Migrate',
           initBtn: 'Initialize .dotai/',
           importBtn: 'Import Detected',
           diffBtn: 'Preview Diff',
           syncBtn: 'Sync Selected',
-          diffTitle: 'Pending Changes Preview',
+          diffTitle: 'Pending Changes',
           close: 'Close',
-          toolsTitle: 'AI Tools Matrix',
-          findingsTitle: 'Audit & Drift Checks',
-          assetsTitle: 'Source Assets (.dotai/)',
+          toolsTitle: 'AI Tools',
+          findingsTitle: 'Audit & Security',
           tabRules: 'Rules',
           tabSkills: 'Skills',
           tabMcp: 'MCP Servers',
@@ -447,58 +812,53 @@ export function renderUiHtml(options: RenderUiOptions): string {
           cancelBtn: 'Cancel',
           enableBtn: 'Enable',
           disableBtn: 'Disable',
-          mcpTaxWarn: 'MCP Token Tax warning: {count} active MCP servers inject tool schemas into every prompt. Disable unused servers to save context.',
+          mcpTaxWarn: 'MCP Token Tax: {count} active MCP servers inject schemas into every prompt. Disable unused ones to save context.',
           ignoreHelp: 'Synced to .cursorignore, .clineignore, and .codeiumignore. Note: ignore files filter AI context and do not replace OS sandboxing.',
-          noIssues: 'All checks passed! Zero secrets, zero broken paths, healthy context budget.',
+          noIssues: 'No issues found. Clean context, no secrets, no broken paths.',
           notInit: 'Not initialized yet — click "Initialize .dotai/" or "Import Detected".',
           detected: 'Detected',
           synced: 'Synced',
-          pending: 'Pending sync',
+          pending: 'Pending',
           conflict: 'Conflict',
           unsupportedGlobal: 'Project-only',
-          noAssets: 'No items in this section yet.',
-          diffEmpty: 'Everything is already in sync. No pending diffs.'
+          noAssets: 'No items in this tab.',
+          diffEmpty: 'Everything is in sync. No pending diffs.'
         },
         es: {
-          safeSyncBadge: 'Panel Safe Sync',
           scopeProject: 'Proyecto',
-          scopeGlobal: 'Global (PC)',
+          scopeGlobal: 'Global',
           refresh: 'Actualizar',
-          secretBannerTitle: 'Safe Sync bloqueó la escritura: se detectaron secretos en la config MCP',
+          secretBannerTitle: 'Safe Sync bloqueó la escritura: hay secretos en la config MCP',
           secretBannerHint: 'Sustituye los tokens reales por \${ENV_VAR} en .dotai/mcp.json antes de sincronizar.',
-          unicodeBannerTitle: 'Safe Sync bloqueó la escritura: se detectó Unicode oculto de prompt-injection',
+          unicodeBannerTitle: 'Safe Sync bloqueó la escritura: se detectó Unicode oculto en reglas o skills',
           stripUnicodeBtn: 'Limpiar Unicode oculto (Auto-Fix)',
-          lockBannerTitle: 'Safe Sync bloqueó la escritura: hay cambios en MCPs o skills respecto a .dotai/lock.json',
+          lockBannerTitle: 'Safe Sync bloqueó la escritura: hay cambios frente a .dotai/lock.json',
           approveLockBtn: 'Aprobar y actualizar Lockfile',
-          lockBtn: 'Bloquear integridad',
-          lockLocked: 'Verificado (Lock)',
+          kpiHealth: 'Salud',
+          kpiTools: 'IAs detectadas',
+          kpiAssets: 'Origen .dotai/',
+          kpiTokens: 'Contexto',
+          kpiIntegrity: 'Integridad',
+          lockBtn: 'Bloquear hashes',
+          lockLocked: 'Verificado',
           lockUnlocked: 'Sin lockfile',
           lockDrift: 'Cambio detectado',
           probeMcpBtn: 'Medir tokens MCP (tools/list)',
-          probingMcp: 'Consultando servidores MCP...',
+          probingMcp: 'Consultando MCPs...',
           probeSummaryTitle: 'Consumo real de tokens MCP',
           autoFixBtn: 'Auto-Fix',
-          kpiHealth: 'Salud Safe Sync',
-          kpiTools: 'IAs Detectadas',
-          kpiAssets: 'Elementos .dotai/',
-          kpiTokens: 'Peso en Contexto',
-          migrateTitle: 'Migración en 1 Clic',
-          migrateTag: 'Importar y Sincronizar',
-          migrateDesc: 'Copia reglas, skills y servidores MCP de una IA a otra sin recordar comandos ni flags.',
-          conflictSkip: 'Respetar archivos manuales',
-          conflictOverwrite: 'Sobrescribir existentes',
-          migrateBtn: 'Migrar ahora',
-          actionsTitle: 'Acciones del Espacio',
-          actionsDesc: 'Controla tu fuente única de verdad para las herramientas marcadas abajo.',
+          migrateLabel: 'Migrar:',
+          conflictSkip: 'Respetar manuales',
+          conflictOverwrite: 'Sobrescribir',
+          migrateBtn: 'Migrar',
           initBtn: 'Inicializar .dotai/',
           importBtn: 'Importar detectadas',
-          diffBtn: 'Ver cambios (Diff)',
-          syncBtn: 'Sincronizar marcadas',
-          diffTitle: 'Vista Previa de Cambios',
+          diffBtn: 'Ver cambios',
+          syncBtn: 'Sincronizar',
+          diffTitle: 'Cambios pendientes',
           close: 'Cerrar',
           toolsTitle: 'Herramientas de IA',
-          findingsTitle: 'Auditoría y Drift',
-          assetsTitle: 'Contenido en .dotai/',
+          findingsTitle: 'Auditoría y seguridad',
           tabRules: 'Reglas',
           tabSkills: 'Skills',
           tabMcp: 'Servidores MCP',
@@ -508,17 +868,17 @@ export function renderUiHtml(options: RenderUiOptions): string {
           cancelBtn: 'Cancelar',
           enableBtn: 'Activar',
           disableBtn: 'Desactivar',
-          mcpTaxWarn: 'Aviso de Impuesto MCP: {count} servidores MCP activos cargan sus esquemas en cada chat. Desactiva los que no uses.',
-          ignoreHelp: 'Sincronizado a .cursorignore, .clineignore y .codeiumignore. Nota: filtra el contexto de la IA y no sustituye al sandbox del SO.',
-          noIssues: '¡Todo limpio! Sin secretos, sin rutas rotas y presupuesto de contexto saludable.',
+          mcpTaxWarn: 'Aviso MCP: {count} servidores activos cargan esquemas en cada chat. Desactiva los que no uses.',
+          ignoreHelp: 'Sincronizado a .cursorignore, .clineignore y .codeiumignore. Filtra el contexto de la IA; no sustituye al sandbox del SO.',
+          noIssues: 'Todo limpio. Sin secretos, sin rutas rotas y presupuesto saludable.',
           notInit: 'Aún no inicializado — pulsa "Inicializar .dotai/" o "Importar detectadas".',
           detected: 'Detectada',
           synced: 'Al día',
           pending: 'Pendiente',
           conflict: 'Conflicto',
           unsupportedGlobal: 'Solo proyecto',
-          noAssets: 'Todavía no hay elementos en esta pestaña.',
-          diffEmpty: 'Todo está sincronizado. No hay cambios pendientes.'
+          noAssets: 'No hay elementos en esta pestaña.',
+          diffEmpty: 'Todo está al día. No hay cambios pendientes.'
         }
       };
 
@@ -533,6 +893,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
           .replace(/>/g, '&gt;')
           .replace(/"/g, '&quot;')
           .replace(/'/g, '&#39;');
+      }
+
+      function applyTheme() {
+        document.documentElement.setAttribute('data-theme', currentTheme);
+        document.getElementById('themeToggleBtn').textContent = currentTheme === 'dark' ? '☀' : '◐';
       }
 
       function applyI18n() {
@@ -582,6 +947,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
 
       function renderState() {
         if (!state) return;
+        applyTheme();
         applyI18n();
 
         var pathBadge = document.getElementById('rootPathBadge');
@@ -593,7 +959,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
         var score = state.audit.score;
         var scoreEl = document.getElementById('kpiScore');
         scoreEl.textContent = state.initialized ? (score + '/100') : '--';
-        scoreEl.className = 'kpi-value ' + (!state.initialized ? '' : score >= 85 ? 'score-good' : score >= 60 ? 'score-warn' : 'score-bad');
+        scoreEl.className = 'stat-value ' + (!state.initialized ? '' : score >= 85 ? 'score-good' : score >= 60 ? 'score-warn' : 'score-bad');
         document.getElementById('kpiScoreSub').textContent = state.initialized
           ? state.audit.summary.errors + ' err · ' + state.audit.summary.warnings + ' warn · ' + state.audit.summary.infos + ' info'
           : t('notInit');
@@ -613,7 +979,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
         }, 0);
         document.getElementById('kpiTokens').textContent = state.initialized ? ('~' + maxBudget) : '--';
         document.getElementById('kpiTokensSub').textContent = state.audit.budgets.length > 0
-          ? state.audit.budgets.length + ' target(s)'
+          ? state.audit.budgets.length + ' targets'
           : '—';
 
         var banner = document.getElementById('secretBanner');
@@ -651,17 +1017,14 @@ export function renderUiHtml(options: RenderUiOptions): string {
         if (state.lockfile && state.lockfile.exists) {
           if (state.lockfile.drift && state.lockfile.drift.length > 0) {
             lockPill.textContent = t('lockDrift') + ' (' + state.lockfile.drift.length + ')';
-            lockPill.style.borderColor = 'rgba(248,113,113,0.6)';
-            lockPill.style.color = '#fecaca';
+            lockPill.className = 'tag tag-err';
           } else {
             lockPill.textContent = t('lockLocked');
-            lockPill.style.borderColor = 'rgba(52,211,153,0.5)';
-            lockPill.style.color = '#6ee7b7';
+            lockPill.className = 'tag tag-ok';
           }
         } else {
           lockPill.textContent = t('lockUnlocked');
-          lockPill.style.borderColor = '';
-          lockPill.style.color = '';
+          lockPill.className = 'tag';
         }
 
         if (state.sync.blockedByLockDrift && state.sync.lockDrift && state.sync.lockDrift.length > 0) {
@@ -675,6 +1038,9 @@ export function renderUiHtml(options: RenderUiOptions): string {
         }
 
         document.getElementById('lockBtn').disabled = !state.initialized;
+        document.getElementById('initBtn').disabled = state.initialized;
+        document.getElementById('syncBtn').disabled = !state.initialized;
+        document.getElementById('diffBtn').disabled = !state.initialized;
 
         var supportedTools = state.tools.filter(function (x) { return x.supportedInScope; });
         var fromSel = document.getElementById('migrateFrom');
@@ -682,7 +1048,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
         var prevFrom = fromSel.value;
         var prevTo = toSel.value;
         fromSel.innerHTML = supportedTools.map(function (x) {
-          return '<option value="' + esc(x.target) + '">' + esc(x.label) + (x.detected ? ' ★' : '') + '</option>';
+          return '<option value="' + esc(x.target) + '">' + esc(x.label) + (x.detected ? ' *' : '') + '</option>';
         }).join('');
         toSel.innerHTML = supportedTools.map(function (x) {
           return '<option value="' + esc(x.target) + '">' + esc(x.label) + '</option>';
@@ -700,11 +1066,6 @@ export function renderUiHtml(options: RenderUiOptions): string {
           if (altTool) toSel.value = altTool.target;
         }
 
-        document.getElementById('initBtn').disabled = state.initialized;
-        document.getElementById('syncBtn').disabled = !state.initialized;
-        document.getElementById('diffBtn').disabled = !state.initialized;
-
-        // Sync target checkboxes initialization
         if (Object.keys(selectedTargets).length === 0) {
           state.configTargets.forEach(function (tg) { selectedTargets[tg] = true; });
         }
@@ -724,26 +1085,29 @@ export function renderUiHtml(options: RenderUiOptions): string {
           var hasConflict = tFiles.some(function (f) { return f.status === 'conflict'; });
           var hasPending = tFiles.some(function (f) { return f.status === 'created' || f.status === 'updated' || f.status === 'deleted'; });
           var statusBadge = !tool.supportedInScope
-            ? '<span class="badge">' + esc(t('unsupportedGlobal')) + '</span>'
+            ? '<span class="tag">' + esc(t('unsupportedGlobal')) + '</span>'
             : hasConflict
-              ? '<span class="badge b-conflict">' + esc(t('conflict')) + '</span>'
+              ? '<span class="tag tag-err">' + esc(t('conflict')) + '</span>'
               : hasPending
-                ? '<span class="badge b-pending">' + esc(t('pending')) + '</span>'
+                ? '<span class="tag tag-warn">' + esc(t('pending')) + '</span>'
                 : state.initialized && tFiles.length > 0
-                  ? '<span class="badge b-synced">' + esc(t('synced')) + '</span>'
+                  ? '<span class="tag tag-ok">' + esc(t('synced')) + '</span>'
                   : '';
           var detBadge = tool.detected
-            ? '<span class="badge b-detected">' + esc(t('detected')) + ' (' + tool.ruleCount + 'R/' + tool.skillCount + 'S/' + tool.mcpCount + 'M)</span>'
+            ? '<span class="tag tag-info">' + esc(t('detected')) + ' (' + tool.ruleCount + 'R/' + tool.skillCount + 'S/' + tool.mcpCount + 'M)</span>'
             : '';
           var b = budgetByTarget[tool.target];
           var tokInfo = b ? ('~' + b.estimatedTokens + ' tok') : '';
 
-          return '<div class="tool-row ' + (tool.supportedInScope ? '' : 'dim') + '">' +
+          return '<div class="list-row ' + (tool.supportedInScope ? '' : 'dim') + '">' +
+            '<div class="tool-left">' +
             '<input type="checkbox" class="tool-chk" data-target="' + esc(tool.target) + '" ' + (checked ? 'checked' : '') + ' ' + (tool.supportedInScope ? '' : 'disabled') + ' />' +
-            '<div><div class="tool-name">' + esc(tool.label) + ' <span class="tool-meta">' + esc(tokInfo) + '</span></div>' +
-            '<div class="tool-meta">' + esc(tool.pathsFound.join(', ') || tool.target) + '</div></div>' +
-            detBadge + statusBadge + '</div>';
+            '<div style="min-width:0;"><div class="tool-name">' + esc(tool.label) + '</div>' +
+            '<div class="tool-path">' + esc(tool.pathsFound.join(', ') || tool.target) + '</div></div>' +
+            '</div>' +
+            '<div class="tool-right"><span class="tok">' + esc(tokInfo) + '</span>' + detBadge + statusBadge + '</div></div>';
         }).join('');
+
         var toolsList = document.getElementById('toolsList');
         toolsList.innerHTML = toolsHtml;
         var chks = toolsList.querySelectorAll('.tool-chk');
@@ -762,11 +1126,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
           findingsEl.innerHTML = '<div class="empty-note" style="color:var(--green)">' + esc(t('noIssues')) + '</div>';
         } else {
           findingsEl.innerHTML = state.audit.findings.map(function (f) {
-            var cls = f.severity === 'error' ? 'b-error' : f.severity === 'warn' ? 'b-warn' : 'b-info';
-            return '<div class="finding-item">' +
-              '<div class="finding-head"><span class="badge ' + cls + '">' + esc(f.severity) + '</span>' +
-              '<span class="finding-code">' + esc(f.code) + '</span>' +
-              '<span class="finding-file">' + esc(f.file) + '</span></div>' +
+            var cls = f.severity === 'error' ? 'tag-err' : f.severity === 'warn' ? 'tag-warn' : 'tag-info';
+            return '<div class="finding-row">' +
+              '<div class="finding-meta"><span class="tag ' + cls + '">' + esc(f.severity) + '</span>' +
+              '<span class="finding-file">' + esc(f.file) + '</span>' +
+              '<span class="finding-code">' + esc(f.code) + '</span></div>' +
               '<div class="finding-msg">' + esc(f.message) + '</div></div>';
           }).join('');
         }
@@ -792,7 +1156,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
             var bodyHtml = isEditing
               ? '<textarea class="rule-editor" id="ruleEditorText">' + esc(r.content || r.preview) + '</textarea>' +
                 '<div style="display:flex;gap:6px;">' +
-                '<button class="btn-sm btn-fix save-rule-btn" data-slug="' + esc(r.slug) + '" type="button">' + esc(t('saveBtn')) + '</button>' +
+                '<button class="btn btn-primary btn-sm save-rule-btn" data-slug="' + esc(r.slug) + '" type="button">' + esc(t('saveBtn')) + '</button>' +
                 '<button class="btn-sm cancel-rule-btn" type="button">' + esc(t('cancelBtn')) + '</button></div>'
               : '<div class="asset-code">' + esc(r.preview) + '</div>';
             var editAction = isEditing
@@ -853,7 +1217,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
           }
           var activeCount = keys.filter(function (k) { return !servers[k].disabled; }).length;
           var taxBanner = activeCount >= 5
-            ? '<div class="warn-strip">' + esc(t('mcpTaxWarn').replace('{count}', String(activeCount))) + '</div>'
+            ? '<div class="notice-strip">' + esc(t('mcpTaxWarn').replace('{count}', String(activeCount))) + '</div>'
             : '';
 
           var probeSummaryHtml = '';
@@ -867,13 +1231,13 @@ export function renderUiHtml(options: RenderUiOptions): string {
             var warnRows = (mcpProbeReport.warnings || []).map(function (w) {
               return '<div class="asset-sub" style="color:var(--amber);margin:3px 0;">! ' + esc(w.message) + '</div>';
             }).join('');
-            probeSummaryHtml = '<div class="asset-card" style="grid-column:1 / -1;border-color:rgba(0,210,255,0.4);">' +
+            probeSummaryHtml = '<div class="asset-card" style="grid-column:1 / -1;">' +
               '<div class="asset-head"><div class="asset-title">' + esc(t('probeSummaryTitle')) + ': ' + mcpProbeReport.totalTools + ' tool(s) · ~' + mcpProbeReport.totalEstimatedTokens + ' tok</div></div>' +
               rows + warnRows + '</div>';
           }
 
           var probeBarHtml = '<div style="grid-column:1 / -1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
-            '<button id="probeMcpBtn" class="btn btn-cyan" type="button" ' + (probingMcp || activeCount === 0 ? 'disabled' : '') + '>' + esc(probingMcp ? t('probingMcp') : t('probeMcpBtn')) + '</button>' +
+            '<button id="probeMcpBtn" class="btn" type="button" ' + (probingMcp || activeCount === 0 ? 'disabled' : '') + '>' + esc(probingMcp ? t('probingMcp') : t('probeMcpBtn')) + '</button>' +
             '</div>';
 
           grid.innerHTML = taxBanner + probeBarHtml + probeSummaryHtml + keys.map(function (name) {
@@ -881,11 +1245,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
             var isDisabled = Boolean(srv.disabled);
             var probed = mcpProbeReport && mcpProbeReport.servers.find(function (s) { return s.server === name; });
             var tokBadge = probed && probed.status === 'ok'
-              ? ' <span class="badge b-detected">' + probed.toolCount + ' tools · ~' + probed.estimatedTokens + ' tok</span>'
+              ? ' <span class="tag tag-info">' + probed.toolCount + ' tools · ~' + probed.estimatedTokens + ' tok</span>'
               : '';
             return '<div class="asset-card">' +
               '<div class="asset-head">' +
-              '<div class="asset-title">' + esc(name) + (isDisabled ? ' <span class="badge">disabled</span>' : ' <span class="badge b-synced">active</span>') + tokBadge + '</div>' +
+              '<div class="asset-title">' + esc(name) + (isDisabled ? ' <span class="tag">disabled</span>' : ' <span class="tag tag-ok">active</span>') + tokBadge + '</div>' +
               '<button class="btn-sm mcp-toggle-btn" data-server="' + esc(name) + '" data-disabled="' + (isDisabled ? 'false' : 'true') + '" type="button">' + esc(isDisabled ? t('enableBtn') : t('disableBtn')) + '</button>' +
               '</div>' +
               '<div class="asset-code">' + esc(JSON.stringify(srv, null, 2)) + '</div></div>';
@@ -933,7 +1297,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
             grid.innerHTML = '<div class="empty-note">' + esc(t('noAssets')) + '</div>';
             return;
           }
-          grid.innerHTML = '<div class="warn-strip" style="background:rgba(0,210,255,0.08);border-color:rgba(0,210,255,0.3);color:#bae6fd;">' + esc(t('ignoreHelp')) + '</div>' +
+          grid.innerHTML = '<div class="notice-strip notice-info">' + esc(t('ignoreHelp')) + '</div>' +
             '<div class="asset-card" style="grid-column:1 / -1;"><div class="asset-title">.dotai/ignore (' + patterns.length + ')</div>' +
             '<div class="asset-code" style="max-height:220px;">' + esc(patterns.join('\\n')) + '</div></div>';
         }
@@ -976,6 +1340,11 @@ export function renderUiHtml(options: RenderUiOptions): string {
       document.getElementById('langEsBtn').addEventListener('click', function () {
         currentLang = 'es';
         renderState();
+      });
+      document.getElementById('themeToggleBtn').addEventListener('click', function () {
+        currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        try { localStorage.setItem('dotai-ui-theme', currentTheme); } catch (e) {}
+        applyTheme();
       });
       document.getElementById('refreshBtn').addEventListener('click', loadState);
       document.getElementById('closeDiffBtn').addEventListener('click', function () {
