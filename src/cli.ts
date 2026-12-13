@@ -6,6 +6,7 @@ import { runAudit } from './commands/audit.js';
 import { runImport } from './commands/import.js';
 import { runInit } from './commands/init.js';
 import { runSync, type ConflictPolicy } from './commands/sync.js';
+import { startUiServer } from './commands/ui.js';
 import { startWatch } from './commands/watch.js';
 import { compactDiffLines, computeLineDiff } from './core/diff.js';
 import {
@@ -77,7 +78,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.6.0');
+  .version('0.7.0');
 
 program
   .command('init')
@@ -133,6 +134,11 @@ program
     '--on-conflict <policy>',
     'How to handle unmanaged existing files: prompt, overwrite, skip, fail',
   )
+  .option(
+    '--allow-secrets',
+    'Allow writing MCP configs even if hardcoded secrets are detected',
+    false,
+  )
   .option('-d, --dir <path>', 'Root directory override')
   .action(
     async (opts: {
@@ -142,6 +148,7 @@ program
       check: boolean;
       clean: boolean;
       onConflict?: string;
+      allowSecrets: boolean;
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
@@ -154,10 +161,29 @@ program
         dryRun: opts.dryRun,
         check: opts.check,
         clean: opts.clean,
+        allowSecrets: opts.allowSecrets,
         onConflict,
         resolveConflict:
           onConflict === 'prompt' ? promptSyncConflict : undefined,
       });
+
+      if (!opts.dryRun && !opts.check && result.blockedBySecrets) {
+        console.error(
+          pc.red(
+            `Safe Sync blocked: ${result.secretFindings.length} hardcoded secret(s) detected in MCP config:`,
+          ),
+        );
+        for (const finding of result.secretFindings) {
+          console.error(
+            `  ${pc.red('x')} ${pc.bold(finding.server)} (${finding.location}) [${finding.rule}: ${finding.preview}]`,
+          );
+        }
+        console.error(
+          `\nReplace raw credentials with \${ENV_VAR} references, or re-run with \`--allow-secrets\` to bypass.`,
+        );
+        process.exitCode = 1;
+        return;
+      }
 
       if (result.files.length === 0) {
         console.log(
@@ -426,17 +452,29 @@ program
     'Import existing rules, skills, and MCP configs from this repository into .dotai/',
   )
   .option('-f, --force', 'Overwrite existing files/servers in .dotai/', false)
+  .option(
+    '--from <targets>',
+    `Comma-separated source tools to import from (${SUPPORTED_TARGETS.join(',')})`,
+  )
   .option('-g, --global', 'Import global user configs into ~/.dotai/', false)
   .option('-d, --dir <path>', 'Root directory override')
-  .action(async (opts: { force: boolean; global: boolean; dir?: string }) => {
-    const { rootDir, scope } = resolveRootDir(opts);
-    const isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
-    const result = await runImport({
-      rootDir,
-      force: opts.force,
-      scope,
-      resolveSkillConflict: isInteractive ? promptImportConflict : undefined,
-    });
+  .action(
+    async (opts: {
+      force: boolean;
+      from?: string;
+      global: boolean;
+      dir?: string;
+    }) => {
+      const { rootDir, scope } = resolveRootDir(opts);
+      const sources = parseTargetsOption(opts.from);
+      const isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+      const result = await runImport({
+        rootDir,
+        force: opts.force,
+        scope,
+        sources,
+        resolveSkillConflict: isInteractive ? promptImportConflict : undefined,
+      });
 
     if (result.createdConfig) {
       console.log(`${pc.green('+ created')}  .dotai/config.json`);
@@ -609,6 +647,9 @@ program
       }
 
       const { errors, warnings, infos } = result.summary;
+      const scoreColor =
+        result.score >= 85 ? pc.green : result.score >= 60 ? pc.yellow : pc.red;
+      console.log(`Health Score: ${scoreColor(`${result.score}/100`)}`);
       const summaryText = `Summary: ${errors} error(s), ${warnings} warning(s), ${infos} info(s)`;
       if (errors > 0) {
         console.log(pc.red(summaryText));
@@ -621,6 +662,59 @@ program
       if (failed) {
         process.exitCode = 1;
       }
+    },
+  );
+
+program
+  .command('ui')
+  .description(
+    'Launch a local visual web dashboard to inspect, audit, migrate, and sync configs',
+  )
+  .option('-p, --port <number>', 'Port to listen on (default: 4317)')
+  .option('-g, --global', 'Default to global user configs (~/.dotai/)', false)
+  .option('--no-open', 'Do not open the browser automatically')
+  .option('-d, --dir <path>', 'Project root directory override')
+  .action(
+    async (opts: {
+      port?: string;
+      global: boolean;
+      open: boolean;
+      dir?: string;
+    }) => {
+      let port: number | undefined;
+      if (opts.port !== undefined) {
+        const parsed = Number(opts.port);
+        if (!Number.isInteger(parsed) || parsed < 0 || parsed > 65535) {
+          throw new Error(`Invalid --port value "${opts.port}".`);
+        }
+        port = parsed;
+      }
+
+      const defaultScope: SyncScope = opts.global ? 'global' : 'project';
+      const projectDir = opts.dir ?? process.cwd();
+      const handle = await startUiServer({
+        projectDir,
+        defaultScope,
+        port,
+        open: opts.open,
+        version: '0.7.0',
+      });
+
+      console.log(
+        `${pc.cyan('dotai UI running at')} ${pc.bold(handle.url)} ${pc.dim(`(default scope: ${defaultScope})`)}`,
+      );
+      console.log(pc.dim('Press Ctrl+C to stop.'));
+
+      const shutdown = async () => {
+        await handle.close();
+        process.exit(0);
+      };
+      process.once('SIGINT', () => {
+        void shutdown();
+      });
+      process.once('SIGTERM', () => {
+        void shutdown();
+      });
     },
   );
 

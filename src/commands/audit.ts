@@ -1,6 +1,8 @@
 import path from 'node:path';
 import { generateFilesForTargets } from '../adapters/index.js';
+import { checkMarkdownDrift, loadPackageScripts } from '../core/drift.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
+import { scanMcpSecrets } from '../core/secrets.js';
 import type { SyncScope, TargetName } from '../types.js';
 
 export type AuditSeverity = 'error' | 'warn' | 'info';
@@ -13,7 +15,10 @@ export interface AuditFinding {
     | 'empty-rule'
     | 'skill-missing-frontmatter'
     | 'always-apply-tax'
-    | 'over-emphasis';
+    | 'over-emphasis'
+    | 'mcp-hardcoded-secret'
+    | 'broken-path'
+    | 'broken-script';
   severity: AuditSeverity;
   file: string;
   target?: TargetName;
@@ -35,6 +40,7 @@ export interface AuditOptions {
 }
 
 export interface AuditResult {
+  score: number;
   budgets: TargetBudget[];
   findings: AuditFinding[];
   summary: {
@@ -250,6 +256,19 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
   const rulesDir = normalizePosixDir(bundle.config.rulesDir);
   const skillsDir = normalizePosixDir(bundle.config.skillsDir);
+  const mcpRelFile = `${DOTAI_DIR_NAME}/${normalizePosixDir(bundle.config.mcpFile)}`;
+
+  for (const secretHit of scanMcpSecrets(bundle.mcp, { includeDisabled: true })) {
+    findings.push({
+      code: 'mcp-hardcoded-secret',
+      severity: 'error',
+      file: mcpRelFile,
+      message: `Server "${secretHit.server}" (${secretHit.location}) contains a hardcoded secret (${secretHit.rule}: ${secretHit.preview}). Replace it with an environment variable reference like \${ENV_VAR}.`,
+    });
+  }
+
+  const packageScripts =
+    scope === 'project' ? await loadPackageScripts(bundle.rootDir) : null;
 
   for (const rule of bundle.rules) {
     const ruleFile = `${DOTAI_DIR_NAME}/${rulesDir}/${path.basename(rule.filePath)}`;
@@ -272,6 +291,22 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
         file: ruleFile,
         message: `Contains emphatic phrasing (${emphaticPhrases.map((p) => `"${p}"`).join(', ')}). Consider concise, direct wording.`,
       });
+    }
+
+    if (scope === 'project') {
+      const driftIssues = await checkMarkdownDrift(
+        bundle.rootDir,
+        rule.content,
+        packageScripts,
+      );
+      for (const drift of driftIssues) {
+        findings.push({
+          code: drift.kind,
+          severity: 'warn',
+          file: ruleFile,
+          message: drift.message,
+        });
+      }
     }
   }
 
@@ -331,6 +366,22 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
           message: `Contains emphatic phrasing (${emphaticPhrases.map((p) => `"${p}"`).join(', ')}). Consider concise, direct wording.`,
         });
       }
+
+      if (scope === 'project') {
+        const driftIssues = await checkMarkdownDrift(
+          bundle.rootDir,
+          fm.body,
+          packageScripts,
+        );
+        for (const drift of driftIssues) {
+          findings.push({
+            code: drift.kind,
+            severity: 'warn',
+            file: displayPath,
+            message: drift.message,
+          });
+        }
+      }
     }
   }
 
@@ -340,7 +391,13 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     infos: findings.filter((f) => f.severity === 'info').length,
   };
 
+  const score = Math.max(
+    0,
+    100 - summary.errors * 25 - summary.warnings * 10 - summary.infos * 2,
+  );
+
   return {
+    score,
     budgets,
     findings,
     summary,

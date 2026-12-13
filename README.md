@@ -15,20 +15,37 @@ Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, C
 - **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con protección de conflictos y auditoría de contexto" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
 </p>
 
-## Cómo funciona en 3 pasos
+## La forma más fácil (sin memorizar comandos): `dotai ui`
+
+Si no quieres recordar subcomandos ni flags, abre el panel visual local en tu navegador:
+
+```bash
+npx @miguelass/dotai ui            # para el proyecto actual
+npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dotai/)
+```
+
+- **Autodetecta** qué IAs tienes configuradas (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`...).
+- **Migra en 1 clic** de una IA a otra (reglas, skills y MCPs) con vista previa de cambios (`diff`).
+- **Semáforo Safe Sync (`0–100`):** te avisa si tienes API keys expuestas, rutas rotas o archivos demasiado largos antes de sincronizar.
+
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
+</p>
+
+## Cómo funciona en 3 pasos (desde terminal)
 
 1. **Crea o importa `.dotai/`** en la raíz de tu proyecto:
    ```bash
    npx @miguelass/dotai init      # proyecto nuevo (o `import` si ya tienes reglas/MCPs)
    ```
 2. **Edita una sola vez** tus reglas (`.dotai/rules/`), skills (`.dotai/skills/`) y servidores MCP (`.dotai/mcp.json`).
-3. **Sincroniza y audita** todas tus herramientas desde la terminal:
+3. **Sincroniza y audita** todas tus herramientas con Safe Sync:
    ```bash
-   npx @miguelass/dotai sync      # genera los archivos exactos para cada herramienta
-   npx @miguelass/dotai audit     # mide tokens y detecta reglas rotas o demasiado largas
+   npx @miguelass/dotai sync      # genera archivos y bloquea si detecta secretos en MCPs
+   npx @miguelass/dotai audit     # puntuación 0-100, tokens, secretos y rutas/scripts rotos
    ```
 
 ### Migrar de una IA a otra (por proyecto o en todo tu PC con `--global`)
@@ -36,12 +53,12 @@ Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, C
 Si ya tienes configurada una IA (por ejemplo **Antigravity**) y quieres pasar tus reglas, skills y MCPs a otra (por ejemplo **Claude Code**):
 
 ```bash
-# Dentro de un proyecto concreto:
-npx @miguelass/dotai import
+# Desde un proyecto (puedes filtrar origen con --from):
+npx @miguelass/dotai import --from antigravity
 npx @miguelass/dotai sync --target claude
 
 # O a nivel global de tu usuario (~/.dotai/ -> ~/...):
-npx @miguelass/dotai import --global
+npx @miguelass/dotai import --global --from antigravity
 npx @miguelass/dotai sync --global --target claude
 ```
 
@@ -173,10 +190,12 @@ npx @miguelass/dotai sync --clean
 npx @miguelass/dotai watch
 ```
 
-## Auditoría de contexto (`dotai audit`)
+## Safe Sync y Auditoría (`dotai audit` y `dotai sync`)
 
-Ejecuta `dotai audit` para medir el tamaño y los tokens estimados de tus configuraciones generadas y detectar problemas antes de que degraden el rendimiento de los agentes:
+Antes de propagar tus archivos, `dotai` audita salud, seguridad y coherencia sin usar LLMs ni enviar nada fuera de tu PC (calculando una **puntuación `0–100`**):
 
+- **Bloqueo automático de secretos en MCPs (`error`)**: escanea `.dotai/mcp.json` en busca de tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), cabeceras `Authorization` o credenciales en URLs. Si hay un secreto real en un servidor activo, **`dotai sync` bloquea la escritura** para que no lo repliques en múltiples carpetas (usa `${ENV_VAR}` o `--allow-secrets` si es intencional).
+- **Rutas y scripts rotos (`warn`)**: comprueba de forma determinista si las rutas de archivos (p. ej. `src/legacy/auth.ts`) o scripts (`npm run ...`) citados en tus reglas o `SKILL.md` realmente existen en el proyecto.
 - **Límite de 32 KiB en Codex (`error`)**: avisa si `AGENTS.md` supera el tope por defecto de 32 KiB (`32.768` bytes) de `project_doc_max_bytes`.
 - **Límite de líneas por destino (`warn`)**: avisa si los archivos combinados (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) superan las 200 líneas.
 - **Límite de líneas en skills (`warn`)**: avisa si un `SKILL.md` supera las 500 líneas.
@@ -208,12 +227,13 @@ Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidor
 
 | Comando | Descripción |
 | :--- | :--- |
+| `dotai ui [-g/--global] [--port <n>] [--no-open]` | Abre el panel visual local (`Safe Sync UI`) para auditar, migrar y sincronizar |
 | `dotai init [-g/--global] [--force]` | Crea un directorio `.dotai/` (o `~/.dotai/`) inicial |
-| `dotai import [-g/--global] [--force]` | Importa reglas, skills y servidores MCP existentes |
-| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...]` | Genera o actualiza los archivos de cada herramienta |
+| `dotai import [-g/--global] [--from <orígenes>] [--force]` | Importa reglas, skills y servidores MCP existentes (todos o filtrados por origen) |
+| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets]` | Genera o actualiza los archivos de cada herramienta (bloquea si hay secretos en MCPs) |
 | `dotai diff [-g/--global] [--target ...] [--clean]` | Muestra un diff línea a línea de los cambios pendientes |
 | `dotai status [-g/--global] [--target ...] [--clean]` | Comprueba qué archivos están `synced`, `outdated`, `missing`, `conflict` u `orphan` |
-| `dotai audit [-g/--global] [--target ...] [--strict] [--json]` | Audita presupuesto de contexto, límites de plataforma e higiene de reglas/skills |
+| `dotai audit [-g/--global] [--target ...] [--strict] [--json]` | Audita puntuación `0-100`, secretos en MCPs, rutas/scripts rotos, presupuesto de tokens e higiene |
 | `dotai watch [-g/--global] [--target ...] [--clean]` | Vigila `.dotai/` (o `~/.dotai/`) y resincroniza al guardar |
 
 ### Verificación en CI

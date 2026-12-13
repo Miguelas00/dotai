@@ -14,6 +14,7 @@ import {
 } from '../adapters/shared.js';
 import { loadSourceBundle } from '../core/loader.js';
 import type { ConflictDecision, SyncConflictInfo } from '../core/prompt.js';
+import { scanMcpSecrets, type SecretFinding } from '../core/secrets.js';
 import type { GeneratedFile, SyncScope, TargetName } from '../types.js';
 
 export type FileSyncStatus =
@@ -39,6 +40,7 @@ export interface SyncOptions {
   dryRun?: boolean;
   check?: boolean;
   clean?: boolean;
+  allowSecrets?: boolean;
   onConflict?: ConflictPolicy;
   resolveConflict?: (info: SyncConflictInfo) => Promise<ConflictDecision>;
 }
@@ -47,6 +49,8 @@ export interface SyncResult {
   files: SyncFileResult[];
   outOfSync: boolean;
   hasConflicts: boolean;
+  blockedBySecrets: boolean;
+  secretFindings: SecretFinding[];
 }
 
 async function readNormalized(filePath: string): Promise<string | null> {
@@ -148,8 +152,21 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     options.targets && options.targets.length > 0
       ? options.targets
       : bundle.config.targets;
-  const generated = generateFilesForTargets(bundle, selectedTargets, scope);
   const shouldWrite = !options.dryRun && !options.check;
+  const secretFindings = scanMcpSecrets(bundle.mcp, { includeDisabled: false });
+  const blockedBySecrets = secretFindings.length > 0 && !options.allowSecrets;
+
+  if (shouldWrite && blockedBySecrets) {
+    return {
+      files: [],
+      outOfSync: true,
+      hasConflicts: false,
+      blockedBySecrets: true,
+      secretFindings,
+    };
+  }
+
+  const generated = generateFilesForTargets(bundle, selectedTargets, scope);
   let conflictPolicy: ConflictPolicy = options.onConflict ?? 'overwrite';
 
   const files: SyncFileResult[] = [];
@@ -318,5 +335,5 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     }
   }
 
-  return { files, outOfSync, hasConflicts };
+  return { files, outOfSync, hasConflicts, blockedBySecrets, secretFindings };
 }

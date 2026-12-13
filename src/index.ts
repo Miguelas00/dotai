@@ -49,3 +49,30 @@ export {
   type AuditOptions,
   type AuditResult,
 } from './commands/audit.js';
+export {
+  startUiServer,
+  type UiServerOptions,
+  type UiServerHandle,
+} from './commands/ui.js';
+export {
+  scanMcpSecrets,
+  redactMcpConfig,
+  maskSecretValue,
+  isEnvReference,
+  type SecretFinding,
+} from './core/secrets.js';
+export {
+  checkMarkdownDrift,
+  loadPackageScripts,
+  extractInlineCodeSpans,
+  type DriftIssue,
+} from './core/drift.js';
+export {
+  detectInstalledTools,
+  inspectDotaiState,
+  runMigration,
+  type DetectedTool,
+  type DotaiDashboardState,
+  type MigrationOptions,
+  type MigrationResult,
+} from './core/detect.js';
