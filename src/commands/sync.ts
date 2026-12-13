@@ -369,18 +369,41 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
           ...skillRelDir.split('/'),
         );
         const relFiles = await listFilesRecursive(absSkillRoot, absSkillRoot);
+        const activeSkillSlugs = new Set(bundle.skills.map((s) => s.slug));
+        const managedSkillSlugs = new Set<string>();
+        const cachedContents = new Map<string, string | null>();
 
+        for (const subRel of relFiles) {
+          const fullPath = path.join(absSkillRoot, ...subRel.split('/'));
+          const existing = await readNormalized(fullPath);
+          cachedContents.set(subRel, existing);
+          const skillSlug = subRel.split('/')[0];
+          if (
+            skillSlug &&
+            ((existing !== null && existing.includes(GENERATED_MD_BANNER)) ||
+              activeSkillSlugs.has(skillSlug))
+          ) {
+            managedSkillSlugs.add(skillSlug);
+          }
+        }
+
+        const deletedDirs = new Set<string>();
         for (const subRel of relFiles) {
           const relPath = `${skillRelDir}/${subRel}`;
           if (expectedPaths.has(relPath)) continue;
 
-          const fullPath = path.join(absSkillRoot, ...subRel.split('/'));
-          const existing = await readNormalized(fullPath);
-          if (!existing || !existing.includes(GENERATED_MD_BANNER)) continue;
+          const skillSlug = subRel.split('/')[0] ?? '';
+          const existing = cachedContents.get(subRel) ?? null;
+          const isManagedFile =
+            (existing !== null && existing.includes(GENERATED_MD_BANNER)) ||
+            managedSkillSlugs.has(skillSlug);
+          if (!isManagedFile || existing === null) continue;
 
+          const fullPath = path.join(absSkillRoot, ...subRel.split('/'));
           outOfSync = true;
           if (shouldWrite) {
             await fs.unlink(fullPath);
+            deletedDirs.add(path.dirname(fullPath));
           }
 
           files.push({
@@ -393,6 +416,26 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
             status: 'deleted',
             previousContent: existing,
           });
+        }
+
+        if (shouldWrite) {
+          // Prune empty directories left inside managed skills
+          const sortedDirs = Array.from(deletedDirs).sort(
+            (a, b) => b.length - a.length,
+          );
+          for (const dir of sortedDirs) {
+            let current = dir;
+            while (current.startsWith(absSkillRoot) && current !== absSkillRoot) {
+              try {
+                const remaining = await fs.readdir(current);
+                if (remaining.length > 0) break;
+                await fs.rmdir(current);
+                current = path.dirname(current);
+              } catch {
+                break;
+              }
+            }
+          }
         }
       }
     }

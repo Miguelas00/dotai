@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
+import { stripBom } from './frontmatter.js';
 import type { SourceBundle } from '../types.js';
 
 export const LOCKFILE_NAME = 'lock.json';
@@ -83,7 +84,7 @@ export async function readLockfile(
   const lockPath = path.join(dotaiDir, LOCKFILE_NAME);
   let raw: string;
   try {
-    raw = await fs.readFile(lockPath, 'utf8');
+    raw = stripBom(await fs.readFile(lockPath, 'utf8'));
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === 'ENOENT') {
@@ -92,8 +93,21 @@ export async function readLockfile(
     throw err;
   }
 
-  const parsed = JSON.parse(raw) as unknown;
-  return DotaiLockfileSchema.parse(parsed);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch (err) {
+    throw new Error(
+      `Invalid JSON in ${path.basename(dotaiDir)}/${LOCKFILE_NAME}: ${(err as Error).message}`,
+    );
+  }
+  try {
+    return DotaiLockfileSchema.parse(parsed);
+  } catch (err) {
+    throw new Error(
+      `Invalid schema in ${path.basename(dotaiDir)}/${LOCKFILE_NAME}: ${(err as Error).message}`,
+    );
+  }
 }
 
 export async function writeLockfile(

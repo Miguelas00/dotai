@@ -111,15 +111,91 @@ function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
   return servers;
 }
 
+function stripTomlComment(line: string): string {
+  let inDouble = false;
+  let inSingle = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]!;
+    if (ch === '\\' && inDouble) {
+      i += 1;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+    } else if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+    } else if (ch === '#' && !inDouble && !inSingle) {
+      return line.slice(0, i);
+    }
+  }
+  return line;
+}
+
+function countTomlBracketBalance(text: string): number {
+  let inDouble = false;
+  let inSingle = false;
+  let depth = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i]!;
+    if (ch === '\\' && inDouble) {
+      i += 1;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+    } else if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+    } else if (!inDouble && !inSingle) {
+      if (ch === '[') depth += 1;
+      else if (ch === ']') depth -= 1;
+    }
+  }
+  return depth;
+}
+
 function unquoteTomlString(raw: string): string {
   const trimmed = raw.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    return trimmed
+      .slice(1, -1)
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, '\\');
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1);
   }
   return trimmed;
+}
+
+function splitTomlCommaItems(inner: string): string[] {
+  const trimmed = inner.trim();
+  if (!trimmed) return [];
+  const items: string[] = [];
+  let inDouble = false;
+  let inSingle = false;
+  let start = 0;
+  for (let i = 0; i <= trimmed.length; i += 1) {
+    const ch = trimmed[i];
+    if (i === trimmed.length) {
+      const part = trimmed.slice(start).trim();
+      if (part) items.push(part);
+      break;
+    }
+    if (ch === '\\' && inDouble) {
+      i += 1;
+      continue;
+    }
+    if (ch === '"' && !inSingle) {
+      inDouble = !inDouble;
+    } else if (ch === "'" && !inDouble) {
+      inSingle = !inSingle;
+    } else if (ch === ',' && !inDouble && !inSingle) {
+      const part = trimmed.slice(start, i).trim();
+      if (part) items.push(part);
+      start = i + 1;
+    }
+  }
+  return items;
 }
 
 function parseTomlStringArray(raw: string): string[] {
@@ -131,23 +207,16 @@ function parseTomlStringArray(raw: string): string[] {
       return parsed.map((v) => String(v));
     }
   } catch {
-    // fallback below for single-quoted TOML arrays
+    // fallback for single-quoted TOML arrays or trailing commas
   }
-  const inner = trimmed.slice(1, -1).trim();
-  if (!inner) return [];
-  return inner
-    .split(',')
-    .map((part) => unquoteTomlString(part))
-    .filter(Boolean);
+  return splitTomlCommaItems(trimmed.slice(1, -1)).map(unquoteTomlString);
 }
 
 function parseTomlInlineTable(raw: string): Record<string, string> {
   const trimmed = raw.trim();
   if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return {};
-  const inner = trimmed.slice(1, -1).trim();
-  if (!inner) return {};
   const out: Record<string, string> = {};
-  for (const part of inner.split(',')) {
+  for (const part of splitTomlCommaItems(trimmed.slice(1, -1))) {
     const eqIdx = part.indexOf('=');
     if (eqIdx === -1) continue;
     const k = unquoteTomlString(part.slice(0, eqIdx));
@@ -166,41 +235,10 @@ function extractCodexTomlMcpServers(
   const drafts = new Map<string, Record<string, unknown>>();
   let currentServer: string | null = null;
   let currentSubtable: 'env' | 'headers' | null = null;
+  let pendingArray: { key: string; buffer: string } | null = null;
 
-  for (const rawLine of cleaned.split('\n')) {
-    const line = rawLine.trim();
-    if (!line || line.startsWith('#')) continue;
-
-    if (line.startsWith('[') && line.endsWith(']')) {
-      const header = line.slice(1, -1).trim();
-      const subMatch = /^mcp_servers\.([^\s.]+|"[^"]+"|'[^']+')\.(env|http_headers|headers)$/.exec(
-        header,
-      );
-      if (subMatch && subMatch[1] && subMatch[2]) {
-        currentServer = unquoteTomlString(subMatch[1]);
-        currentSubtable = subMatch[2] === 'env' ? 'env' : 'headers';
-        if (!drafts.has(currentServer)) drafts.set(currentServer, {});
-        continue;
-      }
-
-      const srvMatch = /^mcp_servers\.([^\s.]+|"[^"]+"|'[^']+')$/.exec(header);
-      if (srvMatch && srvMatch[1]) {
-        currentServer = unquoteTomlString(srvMatch[1]);
-        currentSubtable = null;
-        if (!drafts.has(currentServer)) drafts.set(currentServer, {});
-        continue;
-      }
-
-      currentServer = null;
-      currentSubtable = null;
-      continue;
-    }
-
-    if (!currentServer) continue;
-    const eqIdx = line.indexOf('=');
-    if (eqIdx === -1) continue;
-    const key = unquoteTomlString(line.slice(0, eqIdx));
-    const rawVal = line.slice(eqIdx + 1).replace(/\s+#[^"']*$/, '').trim();
+  const applyEntry = (key: string, rawVal: string): void => {
+    if (!currentServer) return;
     const draft = drafts.get(currentServer)!;
 
     if (currentSubtable === 'env') {
@@ -231,6 +269,59 @@ function extractCodexTomlMcpServers(
     } else if (key === 'enabled' && rawVal === 'false') {
       draft.disabled = true;
     }
+  };
+
+  for (const rawLine of cleaned.split('\n')) {
+    const line = stripTomlComment(rawLine).trim();
+    if (!line) continue;
+
+    if (pendingArray !== null) {
+      pendingArray.buffer += ` ${line}`;
+      if (countTomlBracketBalance(pendingArray.buffer) <= 0) {
+        const finished = pendingArray;
+        pendingArray = null;
+        applyEntry(finished.key, finished.buffer);
+      }
+      continue;
+    }
+
+    if (line.startsWith('[') && line.endsWith(']')) {
+      const header = line.slice(1, -1).trim();
+      const subMatch = /^mcp_servers\.([^\s.]+|"[^"]+"|'[^']+')\.(env|http_headers|headers)$/.exec(
+        header,
+      );
+      if (subMatch && subMatch[1] && subMatch[2]) {
+        currentServer = unquoteTomlString(subMatch[1]);
+        currentSubtable = subMatch[2] === 'env' ? 'env' : 'headers';
+        if (!drafts.has(currentServer)) drafts.set(currentServer, {});
+        continue;
+      }
+
+      const srvMatch = /^mcp_servers\.([^\s.]+|"[^"]+"|'[^']+')$/.exec(header);
+      if (srvMatch && srvMatch[1]) {
+        currentServer = unquoteTomlString(srvMatch[1]);
+        currentSubtable = null;
+        if (!drafts.has(currentServer)) drafts.set(currentServer, {});
+        continue;
+      }
+
+      currentServer = null;
+      currentSubtable = null;
+      continue;
+    }
+
+    if (!currentServer) continue;
+    const eqIdx = line.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = unquoteTomlString(line.slice(0, eqIdx));
+    const rawVal = line.slice(eqIdx + 1).trim();
+
+    if (rawVal.startsWith('[') && countTomlBracketBalance(rawVal) > 0) {
+      pendingArray = { key, buffer: rawVal };
+      continue;
+    }
+
+    applyEntry(key, rawVal);
   }
 
   const servers: Record<string, McpServerConfig> = {};

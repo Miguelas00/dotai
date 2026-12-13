@@ -9,6 +9,7 @@ import {
   getActiveServers,
   renderIgnoreFile,
   renderStandardMcpJson,
+  sanitizeHeading,
 } from './shared.js';
 
 export const clineAdapter: TargetAdapter = {
@@ -19,7 +20,7 @@ export const clineAdapter: TargetAdapter = {
     const files: GeneratedFile[] = [];
 
     for (const rule of bundle.rules) {
-      const lines = [GENERATED_MD_BANNER, '', `# ${rule.description}`];
+      const lines = [GENERATED_MD_BANNER, '', `# ${sanitizeHeading(rule.description)}`];
       if (rule.globs.length > 0) {
         lines.push(`_Applies to: ${rule.globs.map((g) => `\`${g}\``).join(', ')}_`);
       }

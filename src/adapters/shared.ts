@@ -29,6 +29,10 @@ export function getActiveServers(
     .sort(([a], [b]) => a.localeCompare(b));
 }
 
+export function sanitizeHeading(text: string): string {
+  return text.replace(/[\r\n\t]+/g, ' ').trim();
+}
+
 export function renderCombinedMarkdown(
   title: string,
   rules: RuleDocument[],
@@ -37,7 +41,7 @@ export function renderCombinedMarkdown(
 
   for (const rule of rules) {
     parts.push('');
-    parts.push(`## ${rule.description}`);
+    parts.push(`## ${sanitizeHeading(rule.description)}`);
     if (rule.globs.length > 0) {
       parts.push(`_Applies to: ${rule.globs.map((g) => `\`${g}\``).join(', ')}_`);
     }

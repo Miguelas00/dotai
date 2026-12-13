@@ -15,7 +15,7 @@ Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot
 - **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.9.1-dark" alt="dotai architecture: one .dotai folder synced to 9 AI tools with local UI, Safe Sync, and drift audit" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.9.3" alt="dotai architecture: one .dotai folder synced to 9 AI tools with local UI, Safe Sync, and drift audit" width="100%">
 </p>
 
 ## Easiest way (zero commands to memorize): `dotai ui`

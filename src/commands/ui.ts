@@ -186,7 +186,7 @@ export async function startUiServer(
   const globalDir = path.resolve(options.globalDir ?? os.homedir());
   const defaultScope: SyncScope = options.defaultScope ?? 'project';
   const csrfToken = crypto.randomBytes(24).toString('hex');
-  const version = options.version ?? '0.9.2';
+  const version = options.version ?? '0.9.3';
 
   const getRootForScope = (scope: SyncScope): string =>
     scope === 'global' ? globalDir : projectDir;

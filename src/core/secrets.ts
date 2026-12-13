@@ -14,7 +14,7 @@ const GITHUB_TOKEN_PATTERNS: RegExp[] = [
 
 const API_KEY_PREFIX_PATTERNS: RegExp[] = [
   /\bsk-(?:proj-|ant-|live-|test-)?[A-Za-z0-9_-]{20,}\b/,
-  /\bAIza[0-9A-Za-z_-]{35}\b/,
+  /\bAIza[0-9A-Za-z_-]{20,}\b/,
   /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/,
   /\bxox[baprs]-[0-9A-Za-z-]{10,}\b/,
   /\bglpat-[0-9A-Za-z_-]{20,}\b/,
@@ -25,11 +25,12 @@ const API_KEY_PREFIX_PATTERNS: RegExp[] = [
 const PRIVATE_KEY_PATTERN = /-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 
 const SENSITIVE_KEY_PATTERN =
-  /(?:TOKEN|SECRET|API_?KEY|PASSWORD|PASSWD|AUTH|PRIVATE_KEY|CREDENTIAL)/i;
+  /(?:TOKEN|SECRET|API[-_]?KEY|PASSWORD|PASSWD|AUTH|PRIVATE[-_]?KEY|CREDENTIAL)/i;
 
 const SENSITIVE_QUERY_KEYS = new Set([
   'token',
   'api_key',
+  'api-key',
   'apikey',
   'secret',
   'key',
@@ -389,6 +390,18 @@ export function redactSecretsInText(text: string): string {
     (full, prefix: string, key: string, val: string) => {
       if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
         return `${prefix}"${maskSecretValue(val)}"`;
+      }
+      return full;
+    },
+  );
+
+  // Mask CLI --sensitive-key=secret arguments
+  out = out.replace(
+    /(^|[\s"'])(--?[A-Za-z0-9_.-]+)=([^\s"']+)/gm,
+    (full, prefix: string, flag: string, val: string) => {
+      const rawKey = flag.replace(/^-+/, '');
+      if (checkKeyValueSecret(rawKey, val, false)) {
+        return `${prefix}${flag}=${maskSecretValue(val)}`;
       }
       return full;
     },

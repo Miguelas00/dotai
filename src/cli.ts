@@ -14,6 +14,7 @@ import {
   promptImportConflict,
   promptSyncConflict,
 } from './core/prompt.js';
+import { redactSecretsInText } from './core/secrets.js';
 import {
   SUPPORTED_TARGETS,
   TargetNameSchema,
@@ -79,7 +80,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.9.2');
+  .version('0.9.3');
 
 program
   .command('init')
@@ -350,10 +351,15 @@ program
       console.log(
         `\n${pc.bold(pc.cyan(item.file.relativePath))} ${statusColor(`(${item.status})`)}`,
       );
-      const rawDiff = computeLineDiff(
-        item.previousContent ?? '',
-        item.file.content,
-      );
+      const prevContent =
+        item.file.kind === 'mcp'
+          ? redactSecretsInText(item.previousContent ?? '')
+          : (item.previousContent ?? '');
+      const nextContent =
+        item.file.kind === 'mcp'
+          ? redactSecretsInText(item.file.content)
+          : item.file.content;
+      const rawDiff = computeLineDiff(prevContent, nextContent);
       const compacted = compactDiffLines(rawDiff, 2);
 
       for (const line of compacted) {
@@ -544,6 +550,14 @@ program
     if (result.importedIgnorePatterns > 0) {
       console.log(
         `${pc.green('+ ignore ')}  .dotai/ignore (${result.importedIgnorePatterns} pattern(s))`,
+      );
+    }
+
+    if (result.skillConflicts.length > 0 && !isInteractive) {
+      console.log(
+        pc.yellow(
+          `\n! warning: ${result.skillConflicts.length} skill conflict(s) kept first source (${result.skillConflicts.join(', ')}). Re-run interactively or with \`--force\` to override.`,
+        ),
       );
     }
 
@@ -850,7 +864,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.9.2',
+        version: '0.9.3',
       });
 
       console.log(

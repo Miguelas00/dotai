@@ -17,10 +17,15 @@ function isEmojiJoinContext(chars: string[], index: number): boolean {
   const prev = chars[index - 1] ?? '';
   if (EXTENDED_PICTOGRAPHIC_REGEX.test(prev)) return true;
 
-  // Handle emoji sequences with Variation Selector-16 (U+FE0F) before ZWJ
-  if (prev.codePointAt(0) === 0xfe0f && index >= 2) {
-    const beforeVs = chars[index - 2] ?? '';
-    return EXTENDED_PICTOGRAPHIC_REGEX.test(beforeVs);
+  const prevCp = prev.codePointAt(0);
+  // Handle Variation Selector-16 (U+FE0F) or Fitzpatrick skin-tone modifiers (U+1F3FB..U+1F3FF) before ZWJ
+  if (
+    prevCp !== undefined &&
+    (prevCp === 0xfe0f || (prevCp >= 0x1f3fb && prevCp <= 0x1f3ff)) &&
+    index >= 2
+  ) {
+    const beforeModifier = chars[index - 2] ?? '';
+    return EXTENDED_PICTOGRAPHIC_REGEX.test(beforeModifier);
   }
   return false;
 }

@@ -58,9 +58,26 @@ export type McpStdioServer = z.infer<typeof McpStdioServerSchema>;
 export type McpHttpServer = z.infer<typeof McpHttpServerSchema>;
 export type McpServerConfig = z.infer<typeof McpServerConfigSchema>;
 
-export const McpConfigSchema = z.object({
-  servers: z.record(McpServerConfigSchema).default({}),
-});
+export const McpConfigSchema = z.preprocess(
+  (val) => {
+    if (
+      val &&
+      typeof val === 'object' &&
+      !Array.isArray(val) &&
+      !('servers' in val) &&
+      'mcpServers' in val
+    ) {
+      return {
+        ...(val as Record<string, unknown>),
+        servers: (val as Record<string, unknown>).mcpServers,
+      };
+    }
+    return val;
+  },
+  z.object({
+    servers: z.record(McpServerConfigSchema).default({}),
+  }),
+);
 
 export type McpConfig = z.infer<typeof McpConfigSchema>;
 

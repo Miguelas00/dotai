@@ -10,13 +10,45 @@ export function stripBom(raw: string): string {
   return raw.replace(/^\uFEFF/, '');
 }
 
+function unescapeDoubleQuoted(value: string): string {
+  let out = '';
+  for (let i = 0; i < value.length; i += 1) {
+    const ch = value[i]!;
+    if (ch === '\\' && i + 1 < value.length) {
+      const next = value[i + 1]!;
+      if (next === '"' || next === '\\') {
+        out += next;
+        i += 1;
+        continue;
+      }
+      if (next === 'r') {
+        out += '\r';
+        i += 1;
+        continue;
+      }
+      if (next === 'n') {
+        out += '\n';
+        i += 1;
+        continue;
+      }
+      if (next === 't') {
+        out += '\t';
+        i += 1;
+        continue;
+      }
+    }
+    out += ch;
+  }
+  return out;
+}
+
 function stripQuotes(value: string): string {
   const trimmed = value.trim();
-  if (
-    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
-    (trimmed.startsWith("'") && trimmed.endsWith("'"))
-  ) {
-    return trimmed.slice(1, -1);
+  if (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) {
+    return unescapeDoubleQuoted(trimmed.slice(1, -1));
+  }
+  if (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2) {
+    return trimmed.slice(1, -1).replace(/''/g, "'");
   }
   return trimmed;
 }
@@ -133,7 +165,12 @@ export function formatFrontmatter(meta: {
   alwaysApply: boolean;
 }): string {
   const lines = ['---'];
-  const escapedDesc = meta.description.replace(/"/g, '\\"');
+  const escapedDesc = meta.description
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/\r/g, '\\r')
+    .replace(/\n/g, '\\n')
+    .replace(/\t/g, '\\t');
   lines.push(`description: "${escapedDesc}"`);
   if (meta.globs.length > 0) {
     lines.push(`globs: ${meta.globs.join(', ')}`);
