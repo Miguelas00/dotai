@@ -15,7 +15,7 @@ Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, C
 - **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.9.1-dark" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
 </p>
 
 ## La forma más fácil (sin memorizar comandos): `dotai ui`
@@ -33,7 +33,7 @@ npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dot
 - **Semáforo Safe Sync (`0–100`):** bloquea API keys expuestas e inyecciones de Unicode oculto, y señala MCPs sin versión fijada o rutas rotas antes de sincronizar.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.9.1-dark" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
 </p>
 
 ## Cómo funciona en 3 pasos (desde terminal)
@@ -68,7 +68,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Demostración real: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg" alt="Salida real de dotai sync creando reglas y skills en 9 herramientas de IA" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.9.1-dark" alt="Salida real de dotai sync creando reglas y skills en 9 herramientas de IA" width="100%">
 </p>
 
 ## Herramientas soportadas (9 destinos)
@@ -85,12 +85,14 @@ npx @miguelass/dotai sync --global --target claude
 | **`cline`** | `.clinerules/<slug>.md` | — | `.cline/mcp.json` |
 | **`zed`** | `.rules` | — | `.zed/settings.json` |
 
+> Si existe `.dotai/ignore`, `dotai sync` también mantiene sincronizados `.cursorignore` (`cursor`), `.clineignore` (`cline`) y `.codeiumignore` (`windsurf`).
+
 ## Detección inteligente de conflictos
 
 Si una regla o skill ya existe en la carpeta de una herramienta (por ejemplo `.claude/skills/deploy/SKILL.md`) y **no** fue generada por `dotai`, `dotai sync` **te avisa en lugar de sobrescribirla en silencio** y te pregunta qué hacer:
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-conflict.svg" alt="Protección interactiva de conflictos en dotai sync" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-conflict.svg?v=0.9.1-dark" alt="Protección interactiva de conflictos en dotai sync" width="100%">
 </p>
 
 Al ejecutar `dotai import`, si una misma skill existe en dos herramientas distintas con contenido diferente (por ejemplo `.claude/skills/` y `.cursor/skills/`), `dotai` también te pregunta qué versión quieres conservar.
@@ -117,6 +119,8 @@ npx @miguelass/dotai import
 .dotai/
 ├── config.json                 # Destinos habilitados y rutas
 ├── mcp.json                    # Servidores MCP canónicos (stdio y HTTP)
+├── ignore                      # Exclusiones compartidas (opcional: .cursorignore/.clineignore/.codeiumignore)
+├── lock.json                   # Hashes SHA-256 de integridad (opcional, generado con `dotai lock`)
 ├── rules/
 │   └── general.md              # Reglas en Markdown con frontmatter opcional
 └── skills/
@@ -210,7 +214,7 @@ Antes de propagar tus archivos, `dotai` audita salud, seguridad y coherencia sin
 - **Avisos de sobre-énfasis (`info`)**: señala frases en mayúsculas (`CRITICAL:`, `IMPORTANT:`, `YOU MUST`, `MUST ALWAYS`, `NEVER EVER`) en prosa, ignorando bloques de código, código en línea, acrónimos y variables de entorno.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-audit.svg" alt="Salida real de dotai audit con tabla de presupuesto de contexto y avisos" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-audit.svg?v=0.9.1-dark" alt="Salida real de dotai audit con tabla de presupuesto de contexto y avisos" width="100%">
 </p>
 
 Usa `--target <destinos>` para filtrar herramientas concretas, `--json` para salida legible por máquinas o `--strict` en CI para salir con código `1` tanto en errores como en warnings (`info` nunca falla `--strict`).

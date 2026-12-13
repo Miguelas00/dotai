@@ -1,244 +1,180 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480" role="img" aria-label="dotai architecture: one .dotai folder synced to 9 AI tools with interactive conflict protection and deterministic context audit">
-  <defs>
-    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#110c24"/>
-      <stop offset="0.55" stop-color="#0b1022"/>
-      <stop offset="1" stop-color="#070b18"/>
-    </linearGradient>
-    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#7F00FF"/>
-      <stop offset="0.5" stop-color="#3A7BD5"/>
-      <stop offset="1" stop-color="#00D2FF"/>
-    </linearGradient>
-    <linearGradient id="hubBg" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#1c1340"/>
-      <stop offset="1" stop-color="#0d1b3a"/>
-    </linearGradient>
-    <radialGradient id="glowCenter" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#7F00FF" stop-opacity="0.30"/>
-      <stop offset="1" stop-color="#7F00FF" stop-opacity="0"/>
-    </radialGradient>
-    <radialGradient id="glowCyan" cx="0.5" cy="0.5" r="0.5">
-      <stop offset="0" stop-color="#00D2FF" stop-opacity="0.18"/>
-      <stop offset="1" stop-color="#00D2FF" stop-opacity="0"/>
-    </radialGradient>
-    <clipPath id="cardClip">
-      <rect x="2" y="2" width="1196" height="476" rx="24"/>
-    </clipPath>
-    <!-- Flow paths for SMIL animateMotion -->
-    <path id="inTop" d="M 288 186 C 326 186, 330 202, 364 202"/>
-    <path id="inMid" d="M 288 228 C 326 228, 330 218, 364 218"/>
-    <path id="inBot" d="M 288 296 C 326 296, 330 234, 364 234"/>
-
-    <path id="outTop" d="M 520 202 C 556 202, 556 135, 592 135"/>
-    <path id="outMid" d="M 520 218 L 592 217"/>
-    <path id="outBot" d="M 520 234 C 556 234, 556 299, 592 299"/>
-  </defs>
-
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="480" viewBox="0 0 1200 480" role="img" aria-label="dotai architecture: one .dotai folder synced to 9 AI tools with Safe Sync, lockfile integrity, local UI, and context audit">
   <style>
-    .title { font: 700 32px 'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif; fill: #ffffff; letter-spacing: -0.5px; }
-    .sub   { font: 400 14.5px 'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif; fill: #a5b4fc; }
-    .h2    { font: 600 14px 'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif; fill: #f1f5f9; }
-    .tool  { font: 600 13.5px 'Segoe UI', Ubuntu, 'Helvetica Neue', Arial, sans-serif; fill: #f8fafc; }
-    .mono  { font: 500 12.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #e2e8f0; }
-    .code  { font: 400 11.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #cbd5e1; }
-    .hint  { font: 400 10px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #94a3b8; }
-    .thint { font: 400 9.5px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #94a3b8; }
-    .dim   { font: 400 11px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; fill: #64748b; }
-    .pill  { font: 600 11px 'JetBrains Mono', 'Cascadia Mono', Consolas, Menlo, monospace; }
+    .title { font: 700 26px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #fafafa; letter-spacing: -0.4px; }
+    .sub   { font: 400 13.5px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #a1a1aa; }
+    .h2    { font: 600 13.5px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #fafafa; }
+    .tool  { font: 600 13px Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; fill: #fafafa; }
+    .mono  { font: 500 12px ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace; fill: #e4e4e7; }
+    .code  { font: 400 11.5px ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace; fill: #d4d4d8; }
+    .hint  { font: 400 10.5px ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace; fill: #a1a1aa; }
+    .thint { font: 400 9.5px ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace; fill: #a1a1aa; }
+    .dim   { font: 400 10.5px ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace; fill: #71717a; }
+    .pill  { font: 600 10.5px ui-monospace, 'Cascadia Mono', 'JetBrains Mono', Consolas, monospace; }
   </style>
 
   <!-- Main Card Background -->
-  <rect x="2" y="2" width="1196" height="476" rx="24" fill="url(#bg)" stroke="url(#edge)" stroke-width="2.5"/>
-
-  <!-- Ambient Glows & Subtle Grid -->
-  <g clip-path="url(#cardClip)">
-    <circle cx="442" cy="218" r="240" fill="url(#glowCenter)"/>
-    <circle cx="900" cy="220" r="260" fill="url(#glowCyan)"/>
-    <g fill="#ffffff" opacity="0.45">
-      <circle cx="48" cy="36" r="1.1"/><circle cx="528" cy="28" r="1.2"/>
-      <circle cx="710" cy="24" r="1.1"/><circle cx="1152" cy="40" r="1.3"/>
-      <circle cx="330" cy="342" r="1.0"/><circle cx="560" cy="110" r="1.2">
-        <animate attributeName="opacity" values="0.2;0.9;0.2" dur="3s" repeatCount="indefinite"/>
-      </circle>
-    </g>
-  </g>
+  <rect x="1" y="1" width="1198" height="478" rx="14" fill="#09090b" stroke="#27272a" stroke-width="1.5"/>
 
   <!-- Header -->
-  <text x="34" y="52" class="title">dotai</text>
-  <rect x="122" y="29" width="54" height="24" rx="12" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
-  <text x="149" y="45" class="pill" fill="#a5b4fc" text-anchor="middle">v0.9</text>
-  <text x="192" y="46" class="sub">Safe Sync, Lockfile &amp; MCP Token Tax · 9 AI tools · local UI</text>
+  <text x="28" y="45" class="title">dotai</text>
+  <rect x="102" y="24" width="60" height="24" rx="6" fill="#18181b" stroke="#3f3f46" stroke-width="1"/>
+  <text x="132" y="40" class="pill" fill="#d4d4d8" text-anchor="middle">v0.9.1</text>
+  <text x="176" y="41" class="sub">One .dotai/ folder → 9 AI tools · Safe Sync · Lockfile · Local UI</text>
 
   <!-- Command Pill -->
-  <rect x="854" y="24" width="314" height="36" rx="10" fill="#091024" stroke="#263561" stroke-width="1.2"/>
-  <text x="872" y="47" class="mono">
-    <tspan fill="#38bdf8">$</tspan>
-    <tspan fill="#e2e8f0"> npx @miguelass/dotai sync </tspan>
-    <tspan fill="#00D2FF">▋<animate attributeName="opacity" values="1;1;0;0" keyTimes="0;.5;.5;1" dur="1.1s" repeatCount="indefinite"/></tspan>
+  <rect x="920" y="19" width="252" height="34" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <text x="936" y="40" class="mono">
+    <tspan fill="#71717a">$</tspan>
+    <tspan fill="#fafafa"> npx @miguelass/dotai ui</tspan>
   </text>
 
-  <line x1="32" y1="80" x2="1168" y2="80" stroke="#1e294a" stroke-width="1"/>
+  <line x1="28" y1="72" x2="1172" y2="72" stroke="#27272a" stroke-width="1"/>
 
   <!-- LEFT PANEL: .dotai/ Source of Truth -->
-  <rect x="32" y="100" width="256" height="236" rx="14" fill="#0a1126" stroke="#263561" stroke-width="1.3"/>
-  <rect x="32" y="100" width="256" height="36" rx="14" fill="#111a38"/>
-  <rect x="32" y="122" width="256" height="14" fill="#111a38"/>
-  <line x1="32" y1="136" x2="288" y2="136" stroke="#223059" stroke-width="1"/>
-  <circle cx="52" cy="118" r="5" fill="#3fb950">
-    <animate attributeName="opacity" values="1;0.45;1" dur="2.2s" repeatCount="indefinite"/>
-  </circle>
-  <text x="66" y="123" class="h2">.dotai/</text>
-  <text x="272" y="122" class="dim" text-anchor="end">source</text>
+  <rect x="28" y="90" width="260" height="252" rx="10" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <line x1="28" y1="124" x2="288" y2="124" stroke="#27272a" stroke-width="1"/>
+  <circle cx="46" cy="107" r="4" fill="#4ade80"/>
+  <text x="58" y="112" class="h2">.dotai/</text>
+  <text x="272" y="111" class="dim" text-anchor="end">single source</text>
 
   <!-- .dotai/ tree entries -->
-  <circle cx="52" cy="158" r="3.5" fill="#94a3b8"/>
-  <text x="64" y="162" class="code" fill="#e2e8f0">config.json</text>
-  <text x="272" y="162" class="hint" text-anchor="end">targets</text>
+  <circle cx="46" cy="145" r="2.5" fill="#71717a"/>
+  <text x="58" y="149" class="code">config.json</text>
+  <text x="272" y="149" class="dim" text-anchor="end">targets</text>
 
-  <circle cx="52" cy="186" r="3.5" fill="#a78bfa"/>
-  <text x="64" y="190" class="code" fill="#c4b5fd">rules/</text>
-  <text x="74" y="208" class="hint">└─ typescript.md</text>
-  <text x="272" y="208" class="dim" text-anchor="end">globs</text>
+  <circle cx="46" cy="174" r="2.5" fill="#d4d4d8"/>
+  <text x="58" y="178" class="code" fill="#fafafa">rules/</text>
+  <text x="66" y="195" class="hint">└─ typescript.md</text>
 
-  <circle cx="52" cy="236" r="3.5" fill="#38bdf8"/>
-  <text x="64" y="240" class="code" fill="#7dd3fc">skills/</text>
-  <text x="74" y="258" class="hint">└─ code-review/SKILL.md</text>
+  <circle cx="46" cy="221" r="2.5" fill="#d4d4d8"/>
+  <text x="58" y="225" class="code" fill="#fafafa">skills/</text>
+  <text x="66" y="242" class="hint">└─ code-review/SKILL.md</text>
 
-  <circle cx="52" cy="296" r="3.5" fill="#3fb950"/>
-  <text x="64" y="300" class="code" fill="#86efac">mcp.json</text>
-  <text x="272" y="300" class="hint" text-anchor="end">stdio &amp; HTTP</text>
+  <circle cx="46" cy="268" r="2.5" fill="#4ade80"/>
+  <text x="58" y="272" class="code">mcp.json</text>
+  <text x="272" y="272" class="dim" text-anchor="end">stdio &amp; HTTP</text>
+
+  <circle cx="46" cy="296" r="2.5" fill="#60a5fa"/>
+  <text x="58" y="300" class="code">ignore</text>
+  <text x="272" y="300" class="dim" text-anchor="end">.cursor/.cline/.codeium</text>
+
+  <circle cx="46" cy="324" r="2.5" fill="#fbbf24"/>
+  <text x="58" y="328" class="code">lock.json</text>
+  <text x="272" y="328" class="dim" text-anchor="end">SHA-256 hashes</text>
 
   <!-- FLOW LINES: Left -> Hub -->
-  <use href="#inTop" fill="none" stroke="#312e81" stroke-width="2"/>
-  <use href="#inMid" fill="none" stroke="#1e40af" stroke-width="2"/>
-  <use href="#inBot" fill="none" stroke="#14532d" stroke-width="2"/>
-
-  <circle r="3.5" fill="#c084fc">
-    <animateMotion dur="2.2s" repeatCount="indefinite"><mpath href="#inTop"/></animateMotion>
-  </circle>
-  <circle r="3.5" fill="#38bdf8">
-    <animateMotion dur="2.2s" begin="0.7s" repeatCount="indefinite"><mpath href="#inMid"/></animateMotion>
-  </circle>
-  <circle r="3.5" fill="#4ade80">
-    <animateMotion dur="2.2s" begin="1.4s" repeatCount="indefinite"><mpath href="#inBot"/></animateMotion>
-  </circle>
+  <path d="M 288 174 C 318 174, 318 204, 348 204" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
+  <path d="M 288 216 L 348 216" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
+  <path d="M 288 272 C 318 272, 318 228, 348 228" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
 
   <!-- CENTER HUB: dotai engine -->
-  <rect x="364" y="162" width="156" height="112" rx="18" fill="url(#hubBg)" stroke="url(#edge)" stroke-width="2.2"/>
-  <text x="442" y="196" class="h2" font-size="21" text-anchor="middle">dotai</text>
-  <rect x="374" y="207" width="136" height="23" rx="6" fill="#0b132b" stroke="#2c3e73" stroke-width="1"/>
-  <text x="442" y="222" class="thint" fill="#7dd3fc" text-anchor="middle">sync · diff · audit</text>
-  <text x="442" y="253" class="dim" fill="#94a3b8" text-anchor="middle">watch · import</text>
+  <rect x="348" y="156" width="176" height="120" rx="12" fill="#111113" stroke="#3f3f46" stroke-width="1.2"/>
+  <text x="436" y="191" class="title" font-size="21" text-anchor="middle">dotai</text>
+  <rect x="366" y="205" width="140" height="24" rx="6" fill="#18181b" stroke="#3f3f46" stroke-width="1"/>
+  <text x="436" y="221" class="hint" fill="#e4e4e7" text-anchor="middle">sync · ui · audit</text>
+  <text x="436" y="253" class="dim" text-anchor="middle">lock · diff · watch</text>
 
   <!-- FLOW LINES: Hub -> 3x3 Target Grid -->
-  <use href="#outTop" fill="none" stroke="#334175" stroke-width="2"/>
-  <use href="#outMid" fill="none" stroke="#334175" stroke-width="2"/>
-  <use href="#outBot" fill="none" stroke="#334175" stroke-width="2"/>
+  <path d="M 524 204 C 554 204, 554 128, 584 128" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
+  <path d="M 524 216 L 584 216" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
+  <path d="M 524 228 C 554 228, 554 304, 584 304" fill="none" stroke="#3f3f46" stroke-width="1.5"/>
 
-  <!-- Subtle row rails connecting Col 1 -> Col 2 -> Col 3 -->
-  <line x1="776" y1="135" x2="788" y2="135" stroke="#2b3d70" stroke-width="2"/>
-  <line x1="972" y1="135" x2="984" y2="135" stroke="#2b3d70" stroke-width="2"/>
-  <line x1="776" y1="217" x2="788" y2="217" stroke="#2b3d70" stroke-width="2"/>
-  <line x1="972" y1="217" x2="984" y2="217" stroke="#2b3d70" stroke-width="2"/>
-  <line x1="776" y1="299" x2="788" y2="299" stroke="#2b3d70" stroke-width="2"/>
-  <line x1="972" y1="299" x2="984" y2="299" stroke="#2b3d70" stroke-width="2"/>
-
-  <circle r="3.5" fill="#00D2FF">
-    <animateMotion dur="2.4s" begin="0.2s" repeatCount="indefinite"><mpath href="#outTop"/></animateMotion>
-  </circle>
-  <circle r="3.5" fill="#60a5fa">
-    <animateMotion dur="2.4s" begin="1.0s" repeatCount="indefinite"><mpath href="#outMid"/></animateMotion>
-  </circle>
-  <circle r="3.5" fill="#a78bfa">
-    <animateMotion dur="2.4s" begin="1.8s" repeatCount="indefinite"><mpath href="#outBot"/></animateMotion>
-  </circle>
+  <!-- Row rail connectors -->
+  <line x1="772" y1="128" x2="784" y2="128" stroke="#27272a" stroke-width="1.5"/>
+  <line x1="972" y1="128" x2="984" y2="128" stroke="#27272a" stroke-width="1.5"/>
+  <line x1="772" y1="216" x2="784" y2="216" stroke="#27272a" stroke-width="1.5"/>
+  <line x1="972" y1="216" x2="984" y2="216" stroke="#27272a" stroke-width="1.5"/>
+  <line x1="772" y1="304" x2="784" y2="304" stroke="#27272a" stroke-width="1.5"/>
+  <line x1="972" y1="304" x2="984" y2="304" stroke="#27272a" stroke-width="1.5"/>
 
   <!-- RIGHT 3x3 GRID: 9 AI TOOLS -->
-  <!-- Row 1 (y=100, h=70) -->
-  <rect x="592" y="100" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="608" cy="123" r="4" fill="#38bdf8"/>
-  <text x="620" y="127" class="tool">Cursor</text>
-  <text x="606" y="150" class="thint">.cursor/rules · skills · mcp</text>
+  <!-- Row 1 (y=90, h=76) -->
+  <rect x="584" y="90" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="600" cy="115" r="3.5" fill="#4ade80"/>
+  <text x="611" y="119" class="tool">Cursor</text>
+  <text x="598" y="143" class="thint">.cursor/rules · mcp · ignore</text>
 
-  <rect x="788" y="100" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="804" cy="123" r="4" fill="#f59e0b"/>
-  <text x="816" y="127" class="tool">Claude Code</text>
-  <text x="802" y="150" class="thint">CLAUDE.md · skills · .mcp</text>
+  <rect x="784" y="90" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="800" cy="115" r="3.5" fill="#fbbf24"/>
+  <text x="811" y="119" class="tool">Claude Code</text>
+  <text x="798" y="143" class="thint">CLAUDE.md · skills · .mcp</text>
 
-  <rect x="984" y="100" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="1000" cy="123" r="4" fill="#60a5fa"/>
-  <text x="1012" y="127" class="tool">Gemini CLI</text>
-  <text x="998" y="150" class="thint">GEMINI.md · skills · settings</text>
+  <rect x="984" y="90" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="1000" cy="115" r="3.5" fill="#60a5fa"/>
+  <text x="1011" y="119" class="tool">Gemini CLI</text>
+  <text x="998" y="143" class="thint">GEMINI.md · skills · settings</text>
 
-  <!-- Row 2 (y=182, h=70) -->
-  <rect x="592" y="182" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="608" cy="205" r="4" fill="#a78bfa"/>
-  <text x="620" y="209" class="tool">GitHub Copilot</text>
-  <text x="606" y="232" class="thint">copilot-inst · vscode/mcp</text>
+  <!-- Row 2 (y=178, h=76) -->
+  <rect x="584" y="178" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="600" cy="203" r="3.5" fill="#a1a1aa"/>
+  <text x="611" y="207" class="tool">GitHub Copilot</text>
+  <text x="598" y="231" class="thint">copilot-inst · vscode/mcp</text>
 
-  <rect x="788" y="182" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="804" cy="205" r="4" fill="#34d399"/>
-  <text x="816" y="209" class="tool">OpenAI Codex</text>
-  <text x="802" y="232" class="thint">AGENTS.md · skills · toml</text>
+  <rect x="784" y="178" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="800" cy="203" r="3.5" fill="#4ade80"/>
+  <text x="811" y="207" class="tool">OpenAI Codex</text>
+  <text x="798" y="231" class="thint">AGENTS.md · skills · toml</text>
 
-  <rect x="984" y="182" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="1000" cy="205" r="4" fill="#00D2FF"/>
-  <text x="1012" y="209" class="tool">Antigravity</text>
-  <text x="998" y="232" class="thint">.agent/rules · skills · mcp</text>
+  <rect x="984" y="178" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="1000" cy="203" r="3.5" fill="#60a5fa"/>
+  <text x="1011" y="207" class="tool">Antigravity</text>
+  <text x="998" y="231" class="thint">.agent/rules · skills · mcp</text>
 
-  <!-- Row 3 (y=264, h=70) -->
-  <rect x="592" y="264" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="608" cy="287" r="4" fill="#2dd4bf"/>
-  <text x="620" y="291" class="tool">Windsurf</text>
-  <text x="606" y="314" class="thint">.windsurf/rules · mcp.json</text>
+  <!-- Row 3 (y=266, h=76) -->
+  <rect x="584" y="266" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="600" cy="291" r="3.5" fill="#a1a1aa"/>
+  <text x="611" y="295" class="tool">Windsurf</text>
+  <text x="598" y="319" class="thint">.windsurf/rules · mcp · ignore</text>
 
-  <rect x="788" y="264" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="804" cy="287" r="4" fill="#fb7185"/>
-  <text x="816" y="291" class="tool">Cline / Roo</text>
-  <text x="802" y="314" class="thint">.clinerules · mcp.json</text>
+  <rect x="784" y="266" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="800" cy="291" r="3.5" fill="#a1a1aa"/>
+  <text x="811" y="295" class="tool">Cline / Roo</text>
+  <text x="798" y="319" class="thint">.clinerules · mcp · ignore</text>
 
-  <rect x="984" y="264" width="184" height="70" rx="12" fill="#0c142b" stroke="#253563" stroke-width="1.2"/>
-  <circle cx="1000" cy="287" r="4" fill="#fbbf24"/>
-  <text x="1012" y="291" class="tool">Zed</text>
-  <text x="998" y="314" class="thint">.rules · .zed/settings.json</text>
+  <rect x="984" y="266" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="1000" cy="291" r="3.5" fill="#a1a1aa"/>
+  <text x="1011" y="295" class="tool">Zed</text>
+  <text x="998" y="319" class="thint">.rules · .zed/settings.json</text>
 
   <!-- BOTTOM FEATURE STRIP -->
-  <!-- Left Bottom Card: Interactive Conflict Protection -->
-  <rect x="32" y="356" width="558" height="98" rx="14" fill="#0a1126" stroke="#263561" stroke-width="1.3"/>
-  <circle cx="52" cy="379" r="4.5" fill="#f59e0b"/>
-  <text x="66" y="384" class="h2">Interactive Conflict Protection</text>
-  <text x="572" y="383" class="dim" text-anchor="end">--on-conflict</text>
+  <!-- Left Bottom Card: Safe Sync & Conflict Guard -->
+  <rect x="28" y="360" width="562" height="98" rx="10" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="46" cy="382" r="4" fill="#fbbf24"/>
+  <text x="58" y="387" class="h2">Safe Sync &amp; Conflict Guard</text>
+  <text x="574" y="386" class="dim" text-anchor="end">--on-conflict · --update-lock</text>
 
-  <text x="50" y="408" class="code" fill="#fbbf24">! <tspan fill="#e2e8f0">.claude/skills/deploy/SKILL.md</tspan> <tspan fill="#94a3b8">already exists (unmanaged)</tspan></text>
+  <text x="44" y="409" class="thint" fill="#d4d4d8">Blocks hardcoded MCP secrets, hidden Unicode &amp; lock.json drift before writing</text>
 
-  <rect x="50" y="420" width="118" height="22" rx="6" fill="#172554" stroke="#3b82f6" stroke-width="1"/>
-  <text x="109" y="435" class="pill" fill="#93c5fd" text-anchor="middle">[o] Overwrite</text>
+  <rect x="44" y="423" width="110" height="22" rx="5" fill="#18181b" stroke="#3f3f46" stroke-width="1"/>
+  <text x="99" y="438" class="pill" fill="#d4d4d8" text-anchor="middle">[o] Overwrite</text>
 
-  <rect x="178" y="420" width="142" height="22" rx="6" fill="#142921" stroke="#22c55e" stroke-width="1"/>
-  <text x="249" y="435" class="pill" fill="#86efac" text-anchor="middle">[k] Keep existing</text>
+  <rect x="162" y="423" width="90" height="22" rx="5" fill="#18181b" stroke="#3f3f46" stroke-width="1"/>
+  <text x="207" y="438" class="pill" fill="#d4d4d8" text-anchor="middle">[k] Keep</text>
 
-  <rect x="330" y="420" width="166" height="22" rx="6" fill="#2e1065" stroke="#8b5cf6" stroke-width="1"/>
-  <text x="413" y="435" class="pill" fill="#c4b5fd" text-anchor="middle">[i] Import to .dotai/</text>
+  <rect x="260" y="423" width="160" height="22" rx="5" fill="#0c192e" stroke="#1e3a5f" stroke-width="1"/>
+  <text x="340" y="438" class="pill" fill="#93c5fd" text-anchor="middle">[i] Import to .dotai/</text>
 
-  <!-- Right Bottom Card: Deterministic Context Audit -->
-  <rect x="610" y="356" width="558" height="98" rx="14" fill="#0a1126" stroke="#263561" stroke-width="1.3"/>
-  <circle cx="630" cy="376" r="4.5" fill="#00D2FF"/>
-  <text x="644" y="381" class="h2">Deterministic Context Audit</text>
-  <text x="1150" y="380" class="dim" text-anchor="end">0 tokens · local CI</text>
+  <rect x="428" y="423" width="96" height="22" rx="5" fill="#052e16" stroke="#166534" stroke-width="1"/>
+  <text x="476" y="438" class="pill" fill="#4ade80" text-anchor="middle">dotai lock</text>
+
+  <!-- Right Bottom Card: Deterministic Audit & MCP Token Tax -->
+  <rect x="610" y="360" width="562" height="98" rx="10" fill="#111113" stroke="#27272a" stroke-width="1"/>
+  <circle cx="628" cy="380" r="4" fill="#60a5fa"/>
+  <text x="640" y="385" class="h2">Deterministic Audit &amp; MCP Token Tax</text>
+  <text x="1156" y="384" class="dim" text-anchor="end">0 LLM calls · 0–100</text>
 
   <!-- error pill -->
-  <rect x="628" y="390" width="52" height="16" rx="4" fill="#450a0a" stroke="#ef4444" stroke-width="0.9"/>
-  <text x="654" y="401" class="pill" fill="#fca5a5" text-anchor="middle">error</text>
-  <text x="690" y="401" class="hint" fill="#e2e8f0">AGENTS.md &gt; 32 KiB (Codex cap)</text>
+  <rect x="626" y="395" width="48" height="16" rx="4" fill="#2a0a0a" stroke="#7f1d1d" stroke-width="1"/>
+  <text x="650" y="406" class="pill" fill="#f87171" text-anchor="middle">error</text>
+  <text x="684" y="407" class="thint" fill="#d4d4d8">mcp-hardcoded-secret · hidden-unicode · lockfile-drift · 32 KiB</text>
 
   <!-- warn pill -->
-  <rect x="628" y="410" width="52" height="16" rx="4" fill="#422006" stroke="#f59e0b" stroke-width="0.9"/>
-  <text x="654" y="421" class="pill" fill="#fcd34d" text-anchor="middle">warn</text>
-  <text x="690" y="421" class="hint" fill="#e2e8f0">CLAUDE.md / GEMINI.md &gt; 200L · alwaysApply tax</text>
+  <rect x="626" y="415" width="48" height="16" rx="4" fill="#271a03" stroke="#713f12" stroke-width="1"/>
+  <text x="650" y="426" class="pill" fill="#fbbf24" text-anchor="middle">warn</text>
+  <text x="684" y="427" class="thint" fill="#d4d4d8">mcp-unpinned-package · tools/list tokens · broken-path · .env</text>
 
   <!-- info pill -->
-  <rect x="628" y="430" width="52" height="16" rx="4" fill="#082f49" stroke="#38bdf8" stroke-width="0.9"/>
-  <text x="654" y="441" class="pill" fill="#7dd3fc" text-anchor="middle">info</text>
-  <text x="690" y="441" class="hint" fill="#e2e8f0">"CRITICAL:" over-emphasis outside code</text>
+  <rect x="626" y="435" width="48" height="16" rx="4" fill="#0c192e" stroke="#1e3a5f" stroke-width="1"/>
+  <text x="650" y="446" class="pill" fill="#60a5fa" text-anchor="middle">info</text>
+  <text x="684" y="447" class="thint" fill="#d4d4d8">over-emphasis outside code · alwaysApply scope</text>
 </svg>
