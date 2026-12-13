@@ -210,12 +210,32 @@ export function renderUiHtml(options: RenderUiOptions): string {
     .asset-card {
       padding: 12px; border-radius: 10px; background: #080d1c; border: 1px solid var(--border);
     }
-    .asset-title { font-weight: 700; font-size: 13px; color: #fff; margin-bottom: 4px; }
+    .asset-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+    .asset-title { font-weight: 700; font-size: 13px; color: #fff; }
     .asset-sub { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
     .asset-code {
       font-family: var(--mono); font-size: 11px; color: #cbd5e1;
       background: #050811; border: 1px solid var(--border); border-radius: 6px;
       padding: 6px 8px; max-height: 90px; overflow: hidden; white-space: pre-wrap;
+    }
+    .btn-sm {
+      border: 1px solid var(--border-strong); background: var(--bg-card-2); color: var(--text);
+      font-size: 11px; font-weight: 600; padding: 4px 9px; border-radius: 7px; cursor: pointer;
+    }
+    .btn-sm:hover:not(:disabled) { border-color: var(--cyan); color: #fff; }
+    .btn-sm:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-fix {
+      background: rgba(52, 211, 153, 0.14); border-color: rgba(52, 211, 153, 0.45); color: #6ee7b7;
+    }
+    .rule-editor {
+      width: 100%; min-height: 110px; font-family: var(--mono); font-size: 12px;
+      background: #050811; color: var(--text); border: 1px solid var(--cyan);
+      border-radius: 6px; padding: 8px; resize: vertical; margin-bottom: 8px;
+    }
+    .warn-strip {
+      grid-column: 1 / -1; padding: 10px 12px; border-radius: 10px;
+      background: rgba(251, 191, 36, 0.1); border: 1px solid rgba(251, 191, 36, 0.4);
+      color: #fde68a; font-size: 12px;
     }
     .empty-note { color: var(--muted); font-size: 13px; padding: 8px 0; }
   </style>
@@ -246,6 +266,14 @@ export function renderUiHtml(options: RenderUiOptions): string {
       <div class="alert-title" data-i18n="secretBannerTitle">Safe Sync blocked writing: hardcoded secrets detected in MCP config</div>
       <div id="secretBannerItems"></div>
       <div class="kpi-sub" style="margin-top:6px;color:#fecaca;" data-i18n="secretBannerHint">Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing.</div>
+    </section>
+
+    <section id="unicodeBanner" class="alert-banner" role="alert">
+      <div class="alert-title" data-i18n="unicodeBannerTitle">Safe Sync blocked writing: hidden Unicode prompt-injection characters detected</div>
+      <div id="unicodeBannerItems"></div>
+      <div style="margin-top:8px;">
+        <button id="unicodeFixBtn" class="btn btn-sm btn-fix" type="button" data-i18n="stripUnicodeBtn">Strip Hidden Unicode (Auto-Fix)</button>
+      </div>
     </section>
 
     <section class="kpi-grid">
@@ -324,7 +352,10 @@ export function renderUiHtml(options: RenderUiOptions): string {
       <div class="card">
         <h2>
           <span data-i18n="findingsTitle">Audit &amp; Drift Checks</span>
-          <span id="findingsBadge" class="pill">0</span>
+          <span style="display:flex;align-items:center;gap:6px;">
+            <button id="autoFixBtn" class="btn-sm btn-fix" type="button" data-i18n="autoFixBtn" disabled>Auto-Fix</button>
+            <span id="findingsBadge" class="pill">0</span>
+          </span>
         </h2>
         <div id="findingsList" class="findings-list"></div>
       </div>
@@ -336,6 +367,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
         <button class="tab-btn active" data-tab="rules" type="button" data-i18n="tabRules">Rules</button>
         <button class="tab-btn" data-tab="skills" type="button" data-i18n="tabSkills">Skills</button>
         <button class="tab-btn" data-tab="mcp" type="button" data-i18n="tabMcp">MCP Servers</button>
+        <button class="tab-btn" data-tab="ignore" type="button" data-i18n="tabIgnore">Ignore</button>
       </div>
       <div id="assetsGrid" class="asset-grid"></div>
     </section>
@@ -349,6 +381,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
       var currentLang = (navigator.language || '').toLowerCase().indexOf('es') === 0 ? 'es' : 'en';
       var currentTab = 'rules';
       var selectedTargets = {};
+      var editingSlug = null;
 
       var I18N = {
         en: {
@@ -358,6 +391,9 @@ export function renderUiHtml(options: RenderUiOptions): string {
           refresh: 'Refresh',
           secretBannerTitle: 'Safe Sync blocked writing: hardcoded secrets detected in MCP config',
           secretBannerHint: 'Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing.',
+          unicodeBannerTitle: 'Safe Sync blocked writing: hidden Unicode prompt-injection characters detected',
+          stripUnicodeBtn: 'Strip Hidden Unicode (Auto-Fix)',
+          autoFixBtn: 'Auto-Fix',
           kpiHealth: 'Safe Sync Score',
           kpiTools: 'Detected AI Tools',
           kpiAssets: '.dotai/ Assets',
@@ -382,6 +418,14 @@ export function renderUiHtml(options: RenderUiOptions): string {
           tabRules: 'Rules',
           tabSkills: 'Skills',
           tabMcp: 'MCP Servers',
+          tabIgnore: 'Ignore',
+          editBtn: 'Edit',
+          saveBtn: 'Save',
+          cancelBtn: 'Cancel',
+          enableBtn: 'Enable',
+          disableBtn: 'Disable',
+          mcpTaxWarn: 'MCP Token Tax warning: {count} active MCP servers inject tool schemas into every prompt. Disable unused servers to save context.',
+          ignoreHelp: 'Synced to .cursorignore, .clineignore, and .codeiumignore. Note: ignore files filter AI context and do not replace OS sandboxing.',
           noIssues: 'All checks passed! Zero secrets, zero broken paths, healthy context budget.',
           notInit: 'Not initialized yet — click "Initialize .dotai/" or "Import Detected".',
           detected: 'Detected',
@@ -399,6 +443,9 @@ export function renderUiHtml(options: RenderUiOptions): string {
           refresh: 'Actualizar',
           secretBannerTitle: 'Safe Sync bloqueó la escritura: se detectaron secretos en la config MCP',
           secretBannerHint: 'Sustituye los tokens reales por \${ENV_VAR} en .dotai/mcp.json antes de sincronizar.',
+          unicodeBannerTitle: 'Safe Sync bloqueó la escritura: se detectó Unicode oculto de prompt-injection',
+          stripUnicodeBtn: 'Limpiar Unicode oculto (Auto-Fix)',
+          autoFixBtn: 'Auto-Fix',
           kpiHealth: 'Salud Safe Sync',
           kpiTools: 'IAs Detectadas',
           kpiAssets: 'Elementos .dotai/',
@@ -423,6 +470,14 @@ export function renderUiHtml(options: RenderUiOptions): string {
           tabRules: 'Reglas',
           tabSkills: 'Skills',
           tabMcp: 'Servidores MCP',
+          tabIgnore: 'Ignore',
+          editBtn: 'Editar',
+          saveBtn: 'Guardar',
+          cancelBtn: 'Cancelar',
+          enableBtn: 'Activar',
+          disableBtn: 'Desactivar',
+          mcpTaxWarn: 'Aviso de Impuesto MCP: {count} servidores MCP activos cargan sus esquemas en cada chat. Desactiva los que no uses.',
+          ignoreHelp: 'Sincronizado a .cursorignore, .clineignore y .codeiumignore. Nota: filtra el contexto de la IA y no sustituye al sandbox del SO.',
           noIssues: '¡Todo limpio! Sin secretos, sin rutas rotas y presupuesto de contexto saludable.',
           notInit: 'Aún no inicializado — pulsa "Inicializar .dotai/" o "Importar detectadas".',
           detected: 'Detectada',
@@ -541,6 +596,23 @@ export function renderUiHtml(options: RenderUiOptions): string {
           bannerItems.innerHTML = '';
         }
 
+        var uBanner = document.getElementById('unicodeBanner');
+        var uItems = document.getElementById('unicodeBannerItems');
+        if (state.sync.blockedByUnicode && state.sync.unicodeFindings && state.sync.unicodeFindings.length > 0) {
+          uBanner.classList.add('show');
+          uItems.innerHTML = state.sync.unicodeFindings.map(function (u) {
+            return '<div class="alert-item">• ' + esc(u.file) + ' (' + u.count + ' hidden: ' + esc(u.categories.join(', ')) + ')</div>';
+          }).join('');
+        } else {
+          uBanner.classList.remove('show');
+          uItems.innerHTML = '';
+        }
+
+        var hasFixable = state.audit.findings.some(function (f) {
+          return f.code === 'hidden-unicode' || f.code === 'ignore-missing-env';
+        });
+        document.getElementById('autoFixBtn').disabled = !hasFixable;
+
         var supportedTools = state.tools.filter(function (x) { return x.supportedInScope; });
         var fromSel = document.getElementById('migrateFrom');
         var toSel = document.getElementById('migrateTo');
@@ -653,11 +725,52 @@ export function renderUiHtml(options: RenderUiOptions): string {
             return;
           }
           grid.innerHTML = state.rules.map(function (r) {
+            var isEditing = editingSlug === r.slug;
+            var bodyHtml = isEditing
+              ? '<textarea class="rule-editor" id="ruleEditorText">' + esc(r.content || r.preview) + '</textarea>' +
+                '<div style="display:flex;gap:6px;">' +
+                '<button class="btn-sm btn-fix save-rule-btn" data-slug="' + esc(r.slug) + '" type="button">' + esc(t('saveBtn')) + '</button>' +
+                '<button class="btn-sm cancel-rule-btn" type="button">' + esc(t('cancelBtn')) + '</button></div>'
+              : '<div class="asset-code">' + esc(r.preview) + '</div>';
+            var editAction = isEditing
+              ? ''
+              : '<button class="btn-sm edit-rule-btn" data-slug="' + esc(r.slug) + '" type="button">' + esc(t('editBtn')) + '</button>';
             return '<div class="asset-card">' +
-              '<div class="asset-title">' + esc(r.slug) + '.md</div>' +
+              '<div class="asset-head"><div class="asset-title">' + esc(r.slug) + '.md</div>' + editAction + '</div>' +
               '<div class="asset-sub">' + esc(r.description) + ' · ' + r.lines + ' lines · ~' + r.tokens + ' tok</div>' +
-              '<div class="asset-code">' + esc(r.preview) + '</div></div>';
+              bodyHtml + '</div>';
           }).join('');
+
+          var editBtns = grid.querySelectorAll('.edit-rule-btn');
+          for (var ei = 0; ei < editBtns.length; ei++) {
+            editBtns[ei].addEventListener('click', function (e) {
+              editingSlug = e.target.getAttribute('data-slug');
+              renderAssets();
+            });
+          }
+          var cancelBtns = grid.querySelectorAll('.cancel-rule-btn');
+          for (var ci = 0; ci < cancelBtns.length; ci++) {
+            cancelBtns[ci].addEventListener('click', function () {
+              editingSlug = null;
+              renderAssets();
+            });
+          }
+          var saveBtns = grid.querySelectorAll('.save-rule-btn');
+          for (var si = 0; si < saveBtns.length; si++) {
+            saveBtns[si].addEventListener('click', async function (e) {
+              var slug = e.target.getAttribute('data-slug');
+              var txt = document.getElementById('ruleEditorText');
+              if (!slug || !txt) return;
+              try {
+                await apiPost('/api/rule/save', { scope: currentScope, slug: slug, content: txt.value });
+                editingSlug = null;
+                showToast('actionToast', 'Saved ' + slug + '.md', false);
+                await loadState();
+              } catch (err) {
+                showToast('actionToast', err.message, true);
+              }
+            });
+          }
         } else if (currentTab === 'skills') {
           if (state.skills.length === 0) {
             grid.innerHTML = '<div class="empty-note">' + esc(t('noAssets')) + '</div>';
@@ -665,22 +778,59 @@ export function renderUiHtml(options: RenderUiOptions): string {
           }
           grid.innerHTML = state.skills.map(function (s) {
             return '<div class="asset-card">' +
-              '<div class="asset-title">' + esc(s.slug) + '/</div>' +
+              '<div class="asset-head"><div class="asset-title">' + esc(s.slug) + '/</div></div>' +
               '<div class="asset-sub">' + s.files + ' file(s) · ' + s.lines + ' lines · ~' + s.tokens + ' tok</div></div>';
           }).join('');
-        } else {
+        } else if (currentTab === 'mcp') {
           var servers = (state.mcp && state.mcp.servers) || {};
           var keys = Object.keys(servers);
           if (keys.length === 0) {
             grid.innerHTML = '<div class="empty-note">' + esc(t('noAssets')) + '</div>';
             return;
           }
-          grid.innerHTML = keys.map(function (name) {
+          var activeCount = keys.filter(function (k) { return !servers[k].disabled; }).length;
+          var taxBanner = activeCount >= 5
+            ? '<div class="warn-strip">' + esc(t('mcpTaxWarn').replace('{count}', String(activeCount))) + '</div>'
+            : '';
+          grid.innerHTML = taxBanner + keys.map(function (name) {
             var srv = servers[name];
+            var isDisabled = Boolean(srv.disabled);
             return '<div class="asset-card">' +
-              '<div class="asset-title">' + esc(name) + (srv.disabled ? ' <span class="badge">disabled</span>' : '') + '</div>' +
+              '<div class="asset-head">' +
+              '<div class="asset-title">' + esc(name) + (isDisabled ? ' <span class="badge">disabled</span>' : ' <span class="badge b-synced">active</span>') + '</div>' +
+              '<button class="btn-sm mcp-toggle-btn" data-server="' + esc(name) + '" data-disabled="' + (isDisabled ? 'false' : 'true') + '" type="button">' + esc(isDisabled ? t('enableBtn') : t('disableBtn')) + '</button>' +
+              '</div>' +
               '<div class="asset-code">' + esc(JSON.stringify(srv, null, 2)) + '</div></div>';
           }).join('');
+
+          var toggleBtns = grid.querySelectorAll('.mcp-toggle-btn');
+          for (var ti = 0; ti < toggleBtns.length; ti++) {
+            toggleBtns[ti].addEventListener('click', async function (e) {
+              var serverName = e.target.getAttribute('data-server');
+              var nextDisabled = e.target.getAttribute('data-disabled') === 'true';
+              if (!serverName) return;
+              try {
+                await apiPost('/api/mcp/toggle', {
+                  scope: currentScope,
+                  serverName: serverName,
+                  disabled: nextDisabled
+                });
+                showToast('actionToast', serverName + ': ' + (nextDisabled ? 'disabled' : 'enabled'), false);
+                await loadState();
+              } catch (err) {
+                showToast('actionToast', err.message, true);
+              }
+            });
+          }
+        } else {
+          var patterns = state.ignorePatterns || [];
+          if (patterns.length === 0) {
+            grid.innerHTML = '<div class="empty-note">' + esc(t('noAssets')) + '</div>';
+            return;
+          }
+          grid.innerHTML = '<div class="warn-strip" style="background:rgba(0,210,255,0.08);border-color:rgba(0,210,255,0.3);color:#bae6fd;">' + esc(t('ignoreHelp')) + '</div>' +
+            '<div class="asset-card" style="grid-column:1 / -1;"><div class="asset-title">.dotai/ignore (' + patterns.length + ')</div>' +
+            '<div class="asset-code" style="max-height:220px;">' + esc(patterns.join('\\n')) + '</div></div>';
         }
       }
 
@@ -704,13 +854,41 @@ export function renderUiHtml(options: RenderUiOptions): string {
         currentScope = 'project';
         selectedTargets = {};
         document.getElementById('diffDrawer').classList.remove('show');
-        loadState();
+        async function runAutoFix() {
+        try {
+          var res = await apiPost('/api/fix', { scope: currentScope });
+          var count = (res.fixesApplied && res.fixesApplied.length) || 0;
+          showToast('actionToast', 'Auto-Fix applied ' + count + ' fix(es).', false);
+          await loadState();
+        } catch (err) {
+          showToast('actionToast', err.message, true);
+        }
+      }
+
+      document.getElementById('autoFixBtn').addEventListener('click', runAutoFix);
+      document.getElementById('unicodeFixBtn').addEventListener('click', runAutoFix);
+
+      loadState();
       });
       document.getElementById('scopeGlobalBtn').addEventListener('click', function () {
         currentScope = 'global';
         selectedTargets = {};
         document.getElementById('diffDrawer').classList.remove('show');
-        loadState();
+        async function runAutoFix() {
+        try {
+          var res = await apiPost('/api/fix', { scope: currentScope });
+          var count = (res.fixesApplied && res.fixesApplied.length) || 0;
+          showToast('actionToast', 'Auto-Fix applied ' + count + ' fix(es).', false);
+          await loadState();
+        } catch (err) {
+          showToast('actionToast', err.message, true);
+        }
+      }
+
+      document.getElementById('autoFixBtn').addEventListener('click', runAutoFix);
+      document.getElementById('unicodeFixBtn').addEventListener('click', runAutoFix);
+
+      loadState();
       });
       document.getElementById('langEnBtn').addEventListener('click', function () {
         currentLang = 'en';
@@ -810,6 +988,20 @@ export function renderUiHtml(options: RenderUiOptions): string {
           await loadState();
         }
       });
+
+      async function runAutoFix() {
+        try {
+          var res = await apiPost('/api/fix', { scope: currentScope });
+          var count = (res.fixesApplied && res.fixesApplied.length) || 0;
+          showToast('actionToast', 'Auto-Fix applied ' + count + ' fix(es).', false);
+          await loadState();
+        } catch (err) {
+          showToast('actionToast', err.message, true);
+        }
+      }
+
+      document.getElementById('autoFixBtn').addEventListener('click', runAutoFix);
+      document.getElementById('unicodeFixBtn').addEventListener('click', runAutoFix);
 
       loadState();
     })();

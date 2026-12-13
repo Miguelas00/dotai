@@ -76,3 +76,13 @@ export {
   type MigrationOptions,
   type MigrationResult,
 } from './core/detect.js';
+export {
+  scanHiddenUnicode,
+  stripHiddenUnicode,
+  type HiddenUnicodeCategory,
+  type HiddenUnicodeFinding,
+} from './core/unicode.js';
+export {
+  scanMcpSupplyChain,
+  type SupplyChainFinding,
+} from './core/supply-chain.js';

@@ -7,6 +7,7 @@ import type {
 import {
   GENERATED_MD_BANNER,
   getActiveServers,
+  renderIgnoreFile,
   renderStandardMcpJson,
 } from './shared.js';
 
@@ -40,6 +41,15 @@ export const clineAdapter: TargetAdapter = {
         content: renderStandardMcpJson(bundle.mcp),
         target: 'cline',
         kind: 'mcp',
+      });
+    }
+
+    if (bundle.ignorePatterns.length > 0) {
+      files.push({
+        relativePath: '.clineignore',
+        content: renderIgnoreFile(bundle.ignorePatterns),
+        target: 'cline',
+        kind: 'ignore',
       });
     }
 

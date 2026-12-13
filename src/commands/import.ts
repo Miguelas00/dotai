@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+  GENERATED_IGNORE_BANNER,
   GENERATED_MD_BANNER,
   stripMarkdownBanner,
 } from '../adapters/shared.js';
@@ -37,6 +38,7 @@ export interface ImportResult {
   importedRules: string[];
   importedSkills: string[];
   importedServers: string[];
+  importedIgnorePatterns: number;
   skillConflicts: string[];
   createdConfig: boolean;
 }
@@ -129,6 +131,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     importedRules: [],
     importedSkills: [],
     importedServers: [],
+    importedIgnorePatterns: 0,
     skillConflicts: [],
     createdConfig: false,
   };
@@ -437,6 +440,50 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       `${JSON.stringify({ servers: sortedServers }, null, 2)}\n`,
       'utf8',
     );
+  }
+
+  // 4. Collect ignore patterns from project ignore files
+  if (!isGlobal) {
+    const ignorePath = path.join(dotaiDir, 'ignore');
+    const existingIgnoreRaw = await readIfExists(ignorePath);
+    const existingPatterns = existingIgnoreRaw
+      ? existingIgnoreRaw
+          .replace(/\r\n/g, '\n')
+          .split('\n')
+          .map((l) => l.trim())
+          .filter((l) => l.length > 0 && !l.startsWith('#'))
+      : [];
+    const mergedPatterns = [...existingPatterns];
+    const seenPatterns = new Set<string>(existingPatterns);
+
+    const ignoreSources: Array<{ target: TargetName; rel: string }> = [
+      { target: 'cursor', rel: '.cursorignore' },
+      { target: 'cline', rel: '.clineignore' },
+      { target: 'windsurf', rel: '.codeiumignore' },
+    ];
+
+    for (const src of ignoreSources) {
+      if (!matchesSource(src.target)) continue;
+      const raw = await readIfExists(path.join(rootDir, src.rel));
+      if (!raw || raw.includes(GENERATED_IGNORE_BANNER)) continue;
+      for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
+        const trimmed = line.trim();
+        if (!trimmed || trimmed.startsWith('#') || seenPatterns.has(trimmed)) {
+          continue;
+        }
+        seenPatterns.add(trimmed);
+        mergedPatterns.push(trimmed);
+        result.importedIgnorePatterns += 1;
+      }
+    }
+
+    if (result.importedIgnorePatterns > 0) {
+      await fs.writeFile(
+        ignorePath,
+        `${mergedPatterns.join('\n')}\n`,
+        'utf8',
+      );
+    }
   }
 
   return result;

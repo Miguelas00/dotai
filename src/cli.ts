@@ -78,7 +78,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.7.0');
+  .version('0.8.0');
 
 program
   .command('init')
@@ -139,6 +139,11 @@ program
     'Allow writing MCP configs even if hardcoded secrets are detected',
     false,
   )
+  .option(
+    '--allow-unsafe',
+    'Allow writing rules/skills even if hidden Unicode characters are detected',
+    false,
+  )
   .option('-d, --dir <path>', 'Root directory override')
   .action(
     async (opts: {
@@ -149,6 +154,7 @@ program
       clean: boolean;
       onConflict?: string;
       allowSecrets: boolean;
+      allowUnsafe: boolean;
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
@@ -162,25 +168,43 @@ program
         check: opts.check,
         clean: opts.clean,
         allowSecrets: opts.allowSecrets,
+        allowUnsafe: opts.allowUnsafe,
         onConflict,
         resolveConflict:
           onConflict === 'prompt' ? promptSyncConflict : undefined,
       });
 
-      if (!opts.dryRun && !opts.check && result.blockedBySecrets) {
-        console.error(
-          pc.red(
-            `Safe Sync blocked: ${result.secretFindings.length} hardcoded secret(s) detected in MCP config:`,
-          ),
-        );
-        for (const finding of result.secretFindings) {
+      if (!opts.dryRun && !opts.check && (result.blockedBySecrets || result.blockedByUnicode)) {
+        if (result.blockedBySecrets) {
           console.error(
-            `  ${pc.red('x')} ${pc.bold(finding.server)} (${finding.location}) [${finding.rule}: ${finding.preview}]`,
+            pc.red(
+              `Safe Sync blocked: ${result.secretFindings.length} hardcoded secret(s) detected in MCP config:`,
+            ),
+          );
+          for (const finding of result.secretFindings) {
+            console.error(
+              `  ${pc.red('x')} ${pc.bold(finding.server)} (${finding.location}) [${finding.rule}: ${finding.preview}]`,
+            );
+          }
+          console.error(
+            `Replace raw credentials with \${ENV_VAR} references, or re-run with \`--allow-secrets\`.\n`,
           );
         }
-        console.error(
-          `\nReplace raw credentials with \${ENV_VAR} references, or re-run with \`--allow-secrets\` to bypass.`,
-        );
+        if (result.blockedByUnicode) {
+          console.error(
+            pc.red(
+              `Safe Sync blocked: ${result.unicodeFindings.length} file(s) contain hidden Unicode prompt-injection characters:`,
+            ),
+          );
+          for (const u of result.unicodeFindings) {
+            console.error(
+              `  ${pc.red('x')} ${pc.bold(u.file)} (${u.count} hidden: ${u.categories.join(', ')})`,
+            );
+          }
+          console.error(
+            `Run \`dotai audit --fix\` to strip invisible characters safely, or re-run with \`--allow-unsafe\`.`,
+          );
+        }
         process.exitCode = 1;
         return;
       }
@@ -488,12 +512,18 @@ program
     for (const server of result.importedServers) {
       console.log(`${pc.green('+ mcp    ')}  ${server}`);
     }
+    if (result.importedIgnorePatterns > 0) {
+      console.log(
+        `${pc.green('+ ignore ')}  .dotai/ignore (${result.importedIgnorePatterns} pattern(s))`,
+      );
+    }
 
     if (
       !result.createdConfig &&
       result.importedRules.length === 0 &&
       result.importedSkills.length === 0 &&
-      result.importedServers.length === 0
+      result.importedServers.length === 0 &&
+      result.importedIgnorePatterns === 0
     ) {
       console.log(
         pc.yellow('No new rules, skills, or MCP servers found to import.'),
@@ -520,6 +550,7 @@ program
     'Exit with code 1 on errors or warnings (info hints do not fail --strict)',
     false,
   )
+  .option('--fix', 'Automatically apply safe fixes (strip hidden Unicode, add .env to .dotai/ignore)', false)
   .option('--json', 'Output audit results as JSON', false)
   .option('-d, --dir <path>', 'Root directory override')
   .action(
@@ -527,6 +558,7 @@ program
       target?: string;
       global: boolean;
       strict: boolean;
+      fix: boolean;
       json: boolean;
       dir?: string;
     }) => {
@@ -536,6 +568,7 @@ program
         rootDir,
         targets,
         scope,
+        fix: opts.fix,
       });
 
       const failed = opts.strict
@@ -548,6 +581,14 @@ program
           process.exitCode = 1;
         }
         return;
+      }
+
+      if (result.fixesApplied.length > 0) {
+        console.log(pc.bold('Applied Fixes'));
+        for (const fixMsg of result.fixesApplied) {
+          console.log(`  ${pc.green('+ fixed')}  ${fixMsg}`);
+        }
+        console.log('');
       }
 
       console.log(pc.bold('Context Budget by Target'));
@@ -697,7 +738,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.7.0',
+        version: '0.8.0',
       });
 
       console.log(

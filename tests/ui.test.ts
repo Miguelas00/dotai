@@ -181,5 +181,73 @@ describe('dotai ui server & 1-click migration', () => {
     expect(diffRes.status).toBe(200);
     const diffJson = (await diffRes.json()) as { diffs: Array<{ relativePath: string }> };
     expect(diffJson.diffs.some((d) => d.relativePath === 'CLAUDE.md')).toBe(true);
+
+    // Interactive v0.8.0 endpoints: toggle MCP, save rule (+ path traversal rejection), and auto-fix
+    const toggleRes = await fetch(`${server.url}/api/mcp/toggle`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Dotai-Token': server.csrfToken,
+      },
+      body: JSON.stringify({
+        scope: 'project',
+        serverName: 'filesystem',
+        disabled: false,
+      }),
+    });
+    expect(toggleRes.status).toBe(200);
+    const stateAfterToggle = (await (
+      await fetch(`${server.url}/api/state?scope=project`)
+    ).json()) as DotaiDashboardState;
+    expect(stateAfterToggle.mcp.servers.filesystem?.disabled).toBeUndefined();
+
+    const traversalRes = await fetch(`${server.url}/api/rule/save`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Dotai-Token': server.csrfToken,
+      },
+      body: JSON.stringify({
+        scope: 'project',
+        slug: '../evil',
+        content: 'nope',
+      }),
+    });
+    expect(traversalRes.status).toBe(400);
+
+    const saveRuleRes = await fetch(`${server.url}/api/rule/save`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Dotai-Token': server.csrfToken,
+      },
+      body: JSON.stringify({
+        scope: 'project',
+        slug: 'general',
+        content: `# Updated Standards\n\n- Check hidden\u200B text.\n`,
+      }),
+    });
+    expect(saveRuleRes.status).toBe(200);
+
+    await fs.writeFile(path.join(projectDir, '.env'), 'DEMO=1\n', 'utf8');
+    const fixRes = await fetch(`${server.url}/api/fix`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Dotai-Token': server.csrfToken,
+      },
+      body: JSON.stringify({ scope: 'project' }),
+    });
+    expect(fixRes.status).toBe(200);
+    const fixJson = (await fixRes.json()) as {
+      fixesApplied: string[];
+      audit: { score: number; findings: Array<{ code: string }> };
+    };
+    expect(fixJson.fixesApplied.length).toBe(2);
+    expect(fixJson.audit.findings.some((f) => f.code === 'hidden-unicode')).toBe(false);
+    expect(fixJson.audit.findings.some((f) => f.code === 'ignore-missing-env')).toBe(false);
+    // Starter filesystem MCP server was enabled above with unpinned npx args, triggering 1 warn (-10)
+    expect(fixJson.audit.findings.some((f) => f.code === 'mcp-unpinned-package')).toBe(true);
+    expect(fixJson.audit.score).toBe(90);
   });
 });

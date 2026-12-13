@@ -1,8 +1,11 @@
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { generateFilesForTargets } from '../adapters/index.js';
 import { checkMarkdownDrift, loadPackageScripts } from '../core/drift.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
 import { scanMcpSecrets } from '../core/secrets.js';
+import { scanMcpSupplyChain } from '../core/supply-chain.js';
+import { scanHiddenUnicode, stripHiddenUnicode } from '../core/unicode.js';
 import type { SyncScope, TargetName } from '../types.js';
 
 export type AuditSeverity = 'error' | 'warn' | 'info';
@@ -18,7 +21,11 @@ export interface AuditFinding {
     | 'over-emphasis'
     | 'mcp-hardcoded-secret'
     | 'broken-path'
-    | 'broken-script';
+    | 'broken-script'
+    | 'hidden-unicode'
+    | 'mcp-unpinned-package'
+    | 'mcp-dangerous-shell'
+    | 'ignore-missing-env';
   severity: AuditSeverity;
   file: string;
   target?: TargetName;
@@ -37,12 +44,14 @@ export interface AuditOptions {
   rootDir: string;
   targets?: TargetName[];
   scope?: SyncScope;
+  fix?: boolean;
 }
 
 export interface AuditResult {
   score: number;
   budgets: TargetBudget[];
   findings: AuditFinding[];
+  fixesApplied: string[];
   summary: {
     errors: number;
     warnings: number;
@@ -183,9 +192,87 @@ function findOverEmphasisPhrases(markdown: string): string[] {
   return unique;
 }
 
+function coversEnvPattern(patterns: string[]): boolean {
+  return patterns.some((p) => /^(?:\.env(?:\.\*)?|\*\.env)$/i.test(p.trim()));
+}
+
+async function fileExists(targetPath: string): Promise<boolean> {
+  try {
+    await fs.access(targetPath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   const scope: SyncScope = options.scope ?? 'project';
   const bundle = await loadSourceBundle(options.rootDir);
+
+  if (options.fix) {
+    const fixesApplied: string[] = [];
+    const rulesDir = normalizePosixDir(bundle.config.rulesDir);
+    const skillsDir = normalizePosixDir(bundle.config.skillsDir);
+    const ignoreRel = normalizePosixDir(bundle.config.ignoreFile);
+
+    for (const rule of bundle.rules) {
+      const raw = await fs.readFile(rule.filePath, 'utf8');
+      const { cleaned, removedCount } = stripHiddenUnicode(raw);
+      if (removedCount > 0) {
+        await fs.writeFile(rule.filePath, cleaned, 'utf8');
+        fixesApplied.push(
+          `${DOTAI_DIR_NAME}/${rulesDir}/${path.basename(rule.filePath)} (stripped ${removedCount} hidden char(s))`,
+        );
+      }
+    }
+
+    for (const skill of bundle.skills) {
+      for (const skillFile of skill.files) {
+        if (!/^SKILL\.md$/i.test(skillFile.relativePath)) continue;
+        const absSkill = path.join(skill.dirPath, skillFile.relativePath);
+        const raw = await fs.readFile(absSkill, 'utf8');
+        const { cleaned, removedCount } = stripHiddenUnicode(raw);
+        if (removedCount > 0) {
+          await fs.writeFile(absSkill, cleaned, 'utf8');
+          fixesApplied.push(
+            `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/SKILL.md (stripped ${removedCount} hidden char(s))`,
+          );
+        }
+      }
+    }
+
+    if (scope === 'project') {
+      const hasEnv = await fileExists(path.join(bundle.rootDir, '.env'));
+      if (
+        (hasEnv || bundle.ignorePatterns.length > 0) &&
+        !coversEnvPattern(bundle.ignorePatterns)
+      ) {
+        const ignoreAbs = path.join(bundle.dotaiDir, bundle.config.ignoreFile);
+        const existingRaw = (await fileExists(ignoreAbs))
+          ? await fs.readFile(ignoreAbs, 'utf8')
+          : '';
+        const normalized = existingRaw.replace(/\r\n/g, '\n').trimEnd();
+        const additions = ['.env', '.env.*'].filter(
+          (pat) => !bundle.ignorePatterns.includes(pat),
+        );
+        if (additions.length > 0) {
+          const nextContent = normalized
+            ? `${normalized}\n${additions.join('\n')}\n`
+            : `${additions.join('\n')}\n`;
+          await fs.writeFile(ignoreAbs, nextContent, 'utf8');
+          fixesApplied.push(
+            `${DOTAI_DIR_NAME}/${ignoreRel} (added ${additions.join(', ')})`,
+          );
+        }
+      }
+    }
+
+    const postFix = await runAudit({ ...options, fix: false });
+    return {
+      ...postFix,
+      fixesApplied,
+    };
+  }
   const selectedTargets: TargetName[] = Array.from(
     new Set(
       options.targets && options.targets.length > 0
@@ -257,6 +344,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   const rulesDir = normalizePosixDir(bundle.config.rulesDir);
   const skillsDir = normalizePosixDir(bundle.config.skillsDir);
   const mcpRelFile = `${DOTAI_DIR_NAME}/${normalizePosixDir(bundle.config.mcpFile)}`;
+  const ignoreRelFile = `${DOTAI_DIR_NAME}/${normalizePosixDir(bundle.config.ignoreFile)}`;
 
   for (const secretHit of scanMcpSecrets(bundle.mcp, { includeDisabled: true })) {
     findings.push({
@@ -267,11 +355,45 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     });
   }
 
+  for (const scHit of scanMcpSupplyChain(bundle.mcp, { includeDisabled: false })) {
+    findings.push({
+      code: scHit.code,
+      severity: scHit.severity,
+      file: mcpRelFile,
+      message: scHit.message,
+    });
+  }
+
+  if (scope === 'project') {
+    const hasEnv = await fileExists(path.join(bundle.rootDir, '.env'));
+    if (
+      (hasEnv || bundle.ignorePatterns.length > 0) &&
+      !coversEnvPattern(bundle.ignorePatterns)
+    ) {
+      findings.push({
+        code: 'ignore-missing-env',
+        severity: 'warn',
+        file: ignoreRelFile,
+        message: `${ignoreRelFile} does not exclude ".env" / ".env.*" across Cursor/Cline/Windsurf. Run \`dotai audit --fix\` to add it (note: ignore files filter AI context and do not replace OS sandboxing).`,
+      });
+    }
+  }
+
   const packageScripts =
     scope === 'project' ? await loadPackageScripts(bundle.rootDir) : null;
 
   for (const rule of bundle.rules) {
     const ruleFile = `${DOTAI_DIR_NAME}/${rulesDir}/${path.basename(rule.filePath)}`;
+    const rawRule = await fs.readFile(rule.filePath, 'utf8');
+    const unicodeHits = scanHiddenUnicode(rawRule);
+    for (const hit of unicodeHits) {
+      findings.push({
+        code: 'hidden-unicode',
+        severity: 'error',
+        file: ruleFile,
+        message: `Detected ${hit.count} hidden ${hit.category} character(s) (${hit.codePoint}) starting at line ${hit.line}. Run \`dotai audit --fix\` to strip invisible prompt-injection characters.`,
+      });
+    }
 
     if (rule.content.trim().length === 0) {
       findings.push({
@@ -330,6 +452,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
       const displayPath = `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/SKILL.md`;
       const lines = countLines(skillFile.content);
+
+      const unicodeHits = scanHiddenUnicode(skillFile.content);
+      for (const hit of unicodeHits) {
+        findings.push({
+          code: 'hidden-unicode',
+          severity: 'error',
+          file: displayPath,
+          message: `Detected ${hit.count} hidden ${hit.category} character(s) (${hit.codePoint}) starting at line ${hit.line}. Run \`dotai audit --fix\` to strip invisible prompt-injection characters.`,
+        });
+      }
 
       if (lines > SKILL_LINE_LIMIT) {
         findings.push({
@@ -400,6 +532,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     score,
     budgets,
     findings,
+    fixesApplied: [],
     summary,
   };
 }

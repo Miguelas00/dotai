@@ -20,7 +20,9 @@ const mockBundle: SourceBundle = {
     rulesDir: 'rules',
     skillsDir: 'skills',
     mcpFile: 'mcp.json',
+    ignoreFile: 'ignore',
   },
+  ignorePatterns: [],
   rules: [
     {
       slug: 'general',

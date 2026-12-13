@@ -1,0 +1,197 @@
+import path from 'node:path';
+import { isHttpMcpServer, type McpConfig } from '../types.js';
+
+export interface SupplyChainFinding {
+  server: string;
+  code: 'mcp-unpinned-package' | 'mcp-dangerous-shell';
+  severity: 'warn';
+  location: string;
+  message: string;
+}
+
+const SHELL_COMMANDS = new Set([
+  'sh',
+  'bash',
+  'zsh',
+  'cmd',
+  'cmd.exe',
+  'powershell',
+  'powershell.exe',
+  'pwsh',
+  'pwsh.exe',
+]);
+
+const SHELL_EXEC_FLAGS = new Set([
+  '-c',
+  '/c',
+  '-command',
+  '-encodedcommand',
+  '-enc',
+]);
+
+const DANGEROUS_ARG_PATTERN =
+  /\beval\s+|\b(?:curl|wget)\b[^|]*\|\s*(?:sh|bash)\b/i;
+
+const NODE_RUNNERS = new Set(['npx', 'npx.cmd', 'pnpx', 'bunx']);
+const UV_RUNNERS = new Set(['uvx', 'uvx.exe']);
+
+const FLOATING_TAGS = new Set([
+  '',
+  'latest',
+  'next',
+  'canary',
+  'beta',
+  'alpha',
+  '*',
+]);
+
+function normalizeCommandBase(command: string): string {
+  const normalized = command.replace(/\\/g, '/');
+  return path.posix.basename(normalized).toLowerCase();
+}
+
+function isLocalPathSpec(spec: string): boolean {
+  return (
+    spec === '.' ||
+    spec.startsWith('./') ||
+    spec.startsWith('../') ||
+    spec.startsWith('/') ||
+    spec.startsWith('.\\') ||
+    spec.startsWith('..\\') ||
+    /^[A-Za-z]:[\\/]/.test(spec)
+  );
+}
+
+function extractNodePackageSpec(args: string[]): { spec: string; index: number } | null {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (!arg) continue;
+
+    if (arg === '-p' || arg === '--package') {
+      const next = args[i + 1];
+      if (next && !next.startsWith('-')) {
+        return { spec: next, index: i + 1 };
+      }
+      i += 1;
+      continue;
+    }
+
+    if (arg.startsWith('--package=')) {
+      const pkg = arg.slice('--package='.length);
+      if (pkg) return { spec: pkg, index: i };
+      continue;
+    }
+
+    if (arg.startsWith('-')) {
+      continue;
+    }
+
+    return { spec: arg, index: i };
+  }
+  return null;
+}
+
+function isPinnedNpmPackage(spec: string): boolean {
+  if (spec.startsWith('@')) {
+    const slashIdx = spec.indexOf('/');
+    const secondAt = spec.indexOf('@', slashIdx + 1);
+    if (secondAt === -1) return false;
+    const version = spec.slice(secondAt + 1).trim().toLowerCase();
+    return !FLOATING_TAGS.has(version) && /\d/.test(version);
+  }
+
+  const atIdx = spec.indexOf('@');
+  if (atIdx === -1) return false;
+  const version = spec.slice(atIdx + 1).trim().toLowerCase();
+  return !FLOATING_TAGS.has(version) && /\d/.test(version);
+}
+
+function extractUvxPackageSpec(args: string[]): { spec: string; index: number } | null {
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? '';
+    if (!arg) continue;
+    if (arg === '--from' && args[i + 1]) {
+      return { spec: args[i + 1]!, index: i + 1 };
+    }
+    if (arg.startsWith('--from=')) {
+      return { spec: arg.slice('--from='.length), index: i };
+    }
+    if (arg.startsWith('-')) continue;
+    return { spec: arg, index: i };
+  }
+  return null;
+}
+
+function isPinnedPythonPackage(spec: string): boolean {
+  if (/@latest$/i.test(spec)) return false;
+  const eqIdx = spec.indexOf('==');
+  if (eqIdx !== -1) {
+    return /\d/.test(spec.slice(eqIdx + 2));
+  }
+  const atIdx = spec.indexOf('@');
+  if (atIdx !== -1) {
+    return /\d/.test(spec.slice(atIdx + 1));
+  }
+  return false;
+}
+
+export function scanMcpSupplyChain(
+  mcp: McpConfig,
+  options?: { includeDisabled?: boolean },
+): SupplyChainFinding[] {
+  const includeDisabled = options?.includeDisabled ?? false;
+  const findings: SupplyChainFinding[] = [];
+
+  for (const [serverName, server] of Object.entries(mcp.servers)) {
+    if (!includeDisabled && server.disabled) {
+      continue;
+    }
+    if (isHttpMcpServer(server)) {
+      continue;
+    }
+
+    const baseCmd = normalizeCommandBase(server.command);
+    const hasShellExecFlag = server.args.some((arg) =>
+      SHELL_EXEC_FLAGS.has(arg.toLowerCase()),
+    );
+    const dangerousArgIdx = server.args.findIndex((arg) =>
+      DANGEROUS_ARG_PATTERN.test(arg),
+    );
+
+    if ((SHELL_COMMANDS.has(baseCmd) && hasShellExecFlag) || dangerousArgIdx !== -1) {
+      findings.push({
+        server: serverName,
+        code: 'mcp-dangerous-shell',
+        severity: 'warn',
+        location: dangerousArgIdx !== -1 ? `args[${dangerousArgIdx}]` : 'command',
+        message: `Server "${serverName}" spawns a shell command wrapper ("${server.command} ${server.args.join(' ')}"). Prefer invoking the MCP executable directly without shell evaluation.`,
+      });
+    }
+
+    if (NODE_RUNNERS.has(baseCmd)) {
+      const pkg = extractNodePackageSpec(server.args);
+      if (pkg && !isLocalPathSpec(pkg.spec) && !isPinnedNpmPackage(pkg.spec)) {
+        findings.push({
+          server: serverName,
+          code: 'mcp-unpinned-package',
+          severity: 'warn',
+          location: `args[${pkg.index}]`,
+          message: `Server "${serverName}" runs unpinned package "${pkg.spec}" via ${baseCmd}. Pin a concrete version (e.g. "${pkg.spec.replace(/@(latest|next|canary|beta|alpha|\*)$/i, '')}@1.2.3") to prevent supply-chain rug pulls.`,
+        });
+      }
+    } else if (UV_RUNNERS.has(baseCmd)) {
+      const pkg = extractUvxPackageSpec(server.args);
+      if (pkg && !isLocalPathSpec(pkg.spec) && !isPinnedPythonPackage(pkg.spec)) {
+        findings.push({
+          server: serverName,
+          code: 'mcp-unpinned-package',
+          severity: 'warn',
+          location: `args[${pkg.index}]`,
+          message: `Server "${serverName}" runs unpinned Python package "${pkg.spec}" via ${baseCmd}. Pin a version (e.g. "${pkg.spec}==1.2.3") to prevent supply-chain rug pulls.`,
+        });
+      }
+    }
+  }
+
+  return findings;
+}

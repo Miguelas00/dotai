@@ -145,6 +145,17 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     mcp = McpConfigSchema.parse(parsedJson);
   }
 
+  const ignorePath = path.join(dotaiDir, config.ignoreFile);
+  let ignorePatterns: string[] = [];
+  if (await fileExists(ignorePath)) {
+    const rawIgnore = await fs.readFile(ignorePath, 'utf8');
+    ignorePatterns = rawIgnore
+      .replace(/\r\n/g, '\n')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.length > 0 && !line.startsWith('#'));
+  }
+
   return {
     rootDir: resolvedRoot,
     dotaiDir,
@@ -152,5 +163,6 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     rules,
     skills,
     mcp,
+    ignorePatterns,
   };
 }

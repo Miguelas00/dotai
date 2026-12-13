@@ -8,13 +8,15 @@ import {
   generateFilesForTargets,
 } from '../adapters/index.js';
 import {
+  GENERATED_IGNORE_BANNER,
   GENERATED_MD_BANNER,
   GENERATED_TOML_BANNER,
   stripMarkdownBanner,
 } from '../adapters/shared.js';
-import { loadSourceBundle } from '../core/loader.js';
+import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
 import type { ConflictDecision, SyncConflictInfo } from '../core/prompt.js';
 import { scanMcpSecrets, type SecretFinding } from '../core/secrets.js';
+import { scanHiddenUnicode } from '../core/unicode.js';
 import type { GeneratedFile, SyncScope, TargetName } from '../types.js';
 
 export type FileSyncStatus =
@@ -33,6 +35,12 @@ export interface SyncFileResult {
   previousContent: string | null;
 }
 
+export interface UnicodeBlockedFile {
+  file: string;
+  count: number;
+  categories: string[];
+}
+
 export interface SyncOptions {
   rootDir: string;
   targets?: TargetName[];
@@ -41,6 +49,7 @@ export interface SyncOptions {
   check?: boolean;
   clean?: boolean;
   allowSecrets?: boolean;
+  allowUnsafe?: boolean;
   onConflict?: ConflictPolicy;
   resolveConflict?: (info: SyncConflictInfo) => Promise<ConflictDecision>;
 }
@@ -51,6 +60,8 @@ export interface SyncResult {
   hasConflicts: boolean;
   blockedBySecrets: boolean;
   secretFindings: SecretFinding[];
+  blockedByUnicode: boolean;
+  unicodeFindings: UnicodeBlockedFile[];
 }
 
 async function readNormalized(filePath: string): Promise<string | null> {
@@ -106,6 +117,9 @@ function tryMergeJsonKey(
 }
 
 function isManagedByDotai(file: GeneratedFile, existingContent: string): boolean {
+  if (file.kind === 'ignore') {
+    return existingContent.includes(GENERATED_IGNORE_BANNER);
+  }
   if (file.kind === 'mcp') {
     if (file.relativePath.endsWith('.toml')) {
       return existingContent.includes(GENERATED_TOML_BANNER);
@@ -156,13 +170,42 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
   const secretFindings = scanMcpSecrets(bundle.mcp, { includeDisabled: false });
   const blockedBySecrets = secretFindings.length > 0 && !options.allowSecrets;
 
-  if (shouldWrite && blockedBySecrets) {
+  const unicodeFindings: UnicodeBlockedFile[] = [];
+  for (const rule of bundle.rules) {
+    const rawRule = await fs.readFile(rule.filePath, 'utf8');
+    const hits = scanHiddenUnicode(rawRule);
+    if (hits.length > 0) {
+      unicodeFindings.push({
+        file: `${DOTAI_DIR_NAME}/${bundle.config.rulesDir}/${path.basename(rule.filePath)}`,
+        count: hits.reduce((s, h) => s + h.count, 0),
+        categories: Array.from(new Set(hits.map((h) => h.category))),
+      });
+    }
+  }
+  for (const skill of bundle.skills) {
+    for (const skillFile of skill.files) {
+      if (!/^SKILL\.md$/i.test(skillFile.relativePath)) continue;
+      const hits = scanHiddenUnicode(skillFile.content);
+      if (hits.length > 0) {
+        unicodeFindings.push({
+          file: `${DOTAI_DIR_NAME}/${bundle.config.skillsDir}/${skill.slug}/SKILL.md`,
+          count: hits.reduce((s, h) => s + h.count, 0),
+          categories: Array.from(new Set(hits.map((h) => h.category))),
+        });
+      }
+    }
+  }
+  const blockedByUnicode = unicodeFindings.length > 0 && !options.allowUnsafe;
+
+  if (shouldWrite && (blockedBySecrets || blockedByUnicode)) {
     return {
       files: [],
       outOfSync: true,
       hasConflicts: false,
-      blockedBySecrets: true,
+      blockedBySecrets,
       secretFindings,
+      blockedByUnicode,
+      unicodeFindings,
     };
   }
 
@@ -335,5 +378,13 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     }
   }
 
-  return { files, outOfSync, hasConflicts, blockedBySecrets, secretFindings };
+  return {
+    files,
+    outOfSync,
+    hasConflicts,
+    blockedBySecrets,
+    secretFindings,
+    blockedByUnicode,
+    unicodeFindings,
+  };
 }

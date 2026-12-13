@@ -29,7 +29,8 @@ npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dot
 
 - **Autodetecta** qué IAs tienes configuradas (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`...).
 - **Migra en 1 clic** de una IA a otra (reglas, skills y MCPs) con vista previa de cambios (`diff`).
-- **Semáforo Safe Sync (`0–100`):** te avisa si tienes API keys expuestas, rutas rotas o archivos demasiado largos antes de sincronizar.
+- **Control interactivo:** activa/desactiva servidores MCP en 1 clic (para recortar el *MCP Token Tax*), edita reglas al instante y aplica **Auto-Fix** para Unicode oculto y `.env` en `.dotai/ignore`.
+- **Semáforo Safe Sync (`0–100`):** bloquea API keys expuestas e inyecciones de Unicode oculto, y señala MCPs sin versión fijada o rutas rotas antes de sincronizar.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
@@ -195,6 +196,9 @@ npx @miguelass/dotai watch
 Antes de propagar tus archivos, `dotai` audita salud, seguridad y coherencia sin usar LLMs ni enviar nada fuera de tu PC (calculando una **puntuación `0–100`**):
 
 - **Bloqueo automático de secretos en MCPs (`error`)**: escanea `.dotai/mcp.json` en busca de tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), cabeceras `Authorization` o credenciales en URLs. Si hay un secreto real en un servidor activo, **`dotai sync` bloquea la escritura** para que no lo repliques en múltiples carpetas (usa `${ENV_VAR}` o `--allow-secrets` si es intencional).
+- **Detección y bloqueo de Unicode oculto (`error`)**: detecta caracteres invisibles (zero-width, bidi overrides `U+202E` y Unicode Tags `U+E00xx`) usados en ataques *Rules File Backdoor* sobre reglas o `SKILL.md` (respeta emojis ZWJ legítimos) y bloquea `dotai sync` salvo `--allow-unsafe`. Límpialos en 1 clic con `dotai audit --fix`.
+- **Auditoría supply-chain en MCPs (`warn`)**: alerta sobre servidores activos con paquetes sin versión fijada (`npx -y pkg`, `@latest`, `uvx`) o wrappers de shell (`bash -c`, `cmd /c`).
+- **Paridad de `.dotai/ignore` y protección `.env` (`warn`)**: sincroniza `.dotai/ignore` hacia `.cursorignore`, `.clineignore` y `.codeiumignore`, y avisa si existe `.env` sin excluir (añadible automáticamente con `--fix`). *Nota: los archivos ignore filtran contexto de IA y no sustituyen al sandbox del sistema operativo.*
 - **Rutas y scripts rotos (`warn`)**: comprueba de forma determinista si las rutas de archivos (p. ej. `src/legacy/auth.ts`) o scripts (`npm run ...`) citados en tus reglas o `SKILL.md` realmente existen en el proyecto.
 - **Límite de 32 KiB en Codex (`error`)**: avisa si `AGENTS.md` supera el tope por defecto de 32 KiB (`32.768` bytes) de `project_doc_max_bytes`.
 - **Límite de líneas por destino (`warn`)**: avisa si los archivos combinados (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) superan las 200 líneas.
@@ -230,10 +234,10 @@ Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidor
 | `dotai ui [-g/--global] [--port <n>] [--no-open]` | Abre el panel visual local (`Safe Sync UI`) para auditar, migrar y sincronizar |
 | `dotai init [-g/--global] [--force]` | Crea un directorio `.dotai/` (o `~/.dotai/`) inicial |
 | `dotai import [-g/--global] [--from <orígenes>] [--force]` | Importa reglas, skills y servidores MCP existentes (todos o filtrados por origen) |
-| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets]` | Genera o actualiza los archivos de cada herramienta (bloquea si hay secretos en MCPs) |
+| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe]` | Genera o actualiza los archivos de cada herramienta (bloquea secretos MCP y Unicode oculto por defecto) |
 | `dotai diff [-g/--global] [--target ...] [--clean]` | Muestra un diff línea a línea de los cambios pendientes |
 | `dotai status [-g/--global] [--target ...] [--clean]` | Comprueba qué archivos están `synced`, `outdated`, `missing`, `conflict` u `orphan` |
-| `dotai audit [-g/--global] [--target ...] [--strict] [--json]` | Audita puntuación `0-100`, secretos en MCPs, rutas/scripts rotos, presupuesto de tokens e higiene |
+| `dotai audit [-g/--global] [--target ...] [--fix] [--strict] [--json]` | Audita puntuación `0-100`, secretos, Unicode oculto, supply-chain MCP, rutas/scripts e higiene (y aplica `--fix`) |
 | `dotai watch [-g/--global] [--target ...] [--clean]` | Vigila `.dotai/` (o `~/.dotai/`) y resincroniza al guardar |
 
 ### Verificación en CI

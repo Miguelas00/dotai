@@ -31,6 +31,7 @@ export const DotaiConfigSchema = z.object({
   rulesDir: z.string().min(1).default('rules'),
   skillsDir: z.string().min(1).default('skills'),
   mcpFile: z.string().min(1).default('mcp.json'),
+  ignoreFile: z.string().min(1).default('ignore'),
 });
 
 export type DotaiConfig = z.infer<typeof DotaiConfigSchema>;
@@ -91,6 +92,7 @@ export interface SourceBundle {
   rules: RuleDocument[];
   skills: SkillDocument[];
   mcp: McpConfig;
+  ignorePatterns: string[];
 }
 
 export interface GeneratedFile {
@@ -98,7 +100,7 @@ export interface GeneratedFile {
   relativePath: string;
   content: string;
   target: TargetName;
-  kind: 'rule' | 'mcp' | 'skill';
+  kind: 'rule' | 'mcp' | 'skill' | 'ignore';
   /** Optional source path relative to .dotai/ (used when importing conflicts back) */
   sourceRelativePath?: string;
   /** Optional top-level JSON key to merge safely instead of replacing the entire file */

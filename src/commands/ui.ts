@@ -1,16 +1,20 @@
 import { execFile } from 'node:child_process';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
 import { compactDiffLines, computeLineDiff } from '../core/diff.js';
 import { inspectDotaiState, runMigration } from '../core/detect.js';
+import { formatFrontmatter, parseRuleMarkdown } from '../core/frontmatter.js';
+import { loadSourceBundle } from '../core/loader.js';
 import { renderUiHtml } from '../ui/page.js';
 import {
   TargetNameSchema,
   type SyncScope,
   type TargetName,
 } from '../types.js';
+import { runAudit } from './audit.js';
 import { runImport } from './import.js';
 import { runInit } from './init.js';
 import { runSync, type ConflictPolicy } from './sync.js';
@@ -178,7 +182,7 @@ export async function startUiServer(
   const globalDir = path.resolve(options.globalDir ?? os.homedir());
   const defaultScope: SyncScope = options.defaultScope ?? 'project';
   const csrfToken = crypto.randomBytes(24).toString('hex');
-  const version = options.version ?? '0.7.0';
+  const version = options.version ?? '0.8.0';
 
   const getRootForScope = (scope: SyncScope): string =>
     scope === 'global' ? globalDir : projectDir;
@@ -294,17 +298,130 @@ export async function startUiServer(
             targets,
             onConflict,
             allowSecrets: Boolean(body.allowSecrets),
+            allowUnsafe: Boolean(body.allowUnsafe),
           });
 
-          if (result.blockedBySecrets) {
+          if (result.blockedBySecrets || result.blockedByUnicode) {
+            const reasons: string[] = [];
+            if (result.blockedBySecrets) {
+              reasons.push(`${result.secretFindings.length} hardcoded secret(s)`);
+            }
+            if (result.blockedByUnicode) {
+              reasons.push(
+                `${result.unicodeFindings.length} file(s) with hidden Unicode`,
+              );
+            }
             sendJson(res, 409, {
-              error: `Safe Sync blocked: ${result.secretFindings.length} hardcoded secret(s) detected in MCP config.`,
+              error: `Safe Sync blocked: ${reasons.join(' and ')} detected.`,
               ...result,
             });
             return;
           }
 
           sendJson(res, 200, result);
+          return;
+        }
+
+        if (pathname === '/api/mcp/toggle') {
+          const serverName =
+            typeof body.serverName === 'string' ? body.serverName.trim() : '';
+          if (!serverName || typeof body.disabled !== 'boolean') {
+            sendJson(res, 400, {
+              error: 'Expected "serverName" (string) and "disabled" (boolean).',
+            });
+            return;
+          }
+
+          const bundle = await loadSourceBundle(rootDir);
+          const mcpPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
+          let rawObj: Record<string, unknown> = { servers: {} };
+          try {
+            const existingRaw = await fs.readFile(mcpPath, 'utf8');
+            const parsed = JSON.parse(existingRaw) as Record<string, unknown>;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              rawObj = parsed;
+            }
+          } catch {
+            // fallback to empty servers
+          }
+
+          const servers =
+            rawObj.servers &&
+            typeof rawObj.servers === 'object' &&
+            !Array.isArray(rawObj.servers)
+              ? { ...(rawObj.servers as Record<string, Record<string, unknown>>) }
+              : {};
+
+          const targetServer = servers[serverName];
+          if (!targetServer || typeof targetServer !== 'object') {
+            sendJson(res, 404, { error: `MCP server "${serverName}" not found.` });
+            return;
+          }
+
+          const updatedServer = { ...targetServer };
+          if (body.disabled) {
+            updatedServer.disabled = true;
+          } else {
+            delete updatedServer.disabled;
+          }
+          servers[serverName] = updatedServer;
+
+          await fs.writeFile(
+            mcpPath,
+            `${JSON.stringify({ ...rawObj, servers }, null, 2)}\n`,
+            'utf8',
+          );
+          sendJson(res, 200, { serverName, disabled: body.disabled });
+          return;
+        }
+
+        if (pathname === '/api/rule/save') {
+          const slug = typeof body.slug === 'string' ? body.slug.trim() : '';
+          if (!/^[a-z0-9_-]+$/.test(slug)) {
+            sendJson(res, 400, {
+              error: 'Invalid rule slug. Use lowercase letters, numbers, "-" or "_".',
+            });
+            return;
+          }
+          if (typeof body.content !== 'string') {
+            sendJson(res, 400, { error: 'Expected "content" string.' });
+            return;
+          }
+
+          const bundle = await loadSourceBundle(rootDir);
+          const existingRule = bundle.rules.find((r) => r.slug === slug);
+          const destPath =
+            existingRule?.filePath ??
+            path.join(bundle.dotaiDir, bundle.config.rulesDir, `${slug}.md`);
+
+          let description = slug;
+          let globs: string[] = [];
+          let alwaysApply = true;
+
+          if (existingRule) {
+            const rawExisting = await fs.readFile(existingRule.filePath, 'utf8');
+            const parsed = parseRuleMarkdown(rawExisting, slug);
+            description = parsed.description;
+            globs = parsed.globs;
+            alwaysApply = parsed.alwaysApply;
+          }
+
+          const fm = formatFrontmatter({ description, globs, alwaysApply });
+          const cleanBody = body.content.replace(/\r\n/g, '\n').trimEnd();
+          const finalFile = cleanBody ? `${fm}\n\n${cleanBody}\n` : `${fm}\n`;
+
+          await fs.mkdir(path.dirname(destPath), { recursive: true });
+          await fs.writeFile(destPath, finalFile, 'utf8');
+          sendJson(res, 200, { slug, saved: true });
+          return;
+        }
+
+        if (pathname === '/api/fix') {
+          const audit = await runAudit({ rootDir, scope, fix: true });
+          sendJson(res, 200, {
+            fixesApplied: audit.fixesApplied,
+            audit,
+          });
           return;
         }
 
@@ -327,12 +444,24 @@ export async function startUiServer(
             to: toTargets,
             onConflict: parseConflictPolicyValue(body.onConflict),
             allowSecrets: Boolean(body.allowSecrets),
+            allowUnsafe: Boolean(body.allowUnsafe),
             dryRun: Boolean(body.dryRun),
           });
 
-          if (result.sync.blockedBySecrets) {
+          if (result.sync.blockedBySecrets || result.sync.blockedByUnicode) {
+            const reasons: string[] = [];
+            if (result.sync.blockedBySecrets) {
+              reasons.push(
+                `${result.sync.secretFindings.length} hardcoded secret(s)`,
+              );
+            }
+            if (result.sync.blockedByUnicode) {
+              reasons.push(
+                `${result.sync.unicodeFindings.length} file(s) with hidden Unicode`,
+              );
+            }
             sendJson(res, 409, {
-              error: `Safe Sync blocked: ${result.sync.secretFindings.length} hardcoded secret(s) detected in MCP config.`,
+              error: `Safe Sync blocked: ${reasons.join(' and ')} detected.`,
               ...result,
             });
             return;

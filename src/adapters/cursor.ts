@@ -9,6 +9,7 @@ import {
   GENERATED_MD_BANNER,
   generateSkillFiles,
   getActiveServers,
+  renderIgnoreFile,
   renderStandardMcpJson,
 } from './shared.js';
 
@@ -58,6 +59,15 @@ export const cursorAdapter: TargetAdapter = {
         target: 'cursor',
         kind: 'mcp',
         ...(scope === 'global' ? { mergeJsonKey: 'mcpServers' } : {}),
+      });
+    }
+
+    if (scope === 'project' && bundle.ignorePatterns.length > 0) {
+      files.push({
+        relativePath: '.cursorignore',
+        content: renderIgnoreFile(bundle.ignorePatterns),
+        target: 'cursor',
+        kind: 'ignore',
       });
     }
 

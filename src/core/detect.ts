@@ -8,6 +8,7 @@ import {
   type ConflictPolicy,
   type FileSyncStatus,
   type SyncResult,
+  type UnicodeBlockedFile,
 } from '../commands/sync.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from './loader.js';
 import { redactMcpConfig, type SecretFinding } from './secrets.js';
@@ -38,6 +39,7 @@ export interface DashboardRuleSummary {
   lines: number;
   tokens: number;
   preview: string;
+  content: string;
 }
 
 export interface DashboardSkillSummary {
@@ -50,7 +52,7 @@ export interface DashboardSkillSummary {
 export interface DashboardSyncFileSummary {
   relativePath: string;
   target: TargetName;
-  kind: 'rule' | 'mcp' | 'skill';
+  kind: 'rule' | 'mcp' | 'skill' | 'ignore';
   status: FileSyncStatus;
 }
 
@@ -64,6 +66,7 @@ export interface DotaiDashboardState {
   rules: DashboardRuleSummary[];
   skills: DashboardSkillSummary[];
   mcp: McpConfig;
+  ignorePatterns: string[];
   audit: AuditResult;
   sync: {
     files: DashboardSyncFileSummary[];
@@ -71,6 +74,8 @@ export interface DotaiDashboardState {
     hasConflicts: boolean;
     blockedBySecrets: boolean;
     secretFindings: SecretFinding[];
+    blockedByUnicode: boolean;
+    unicodeFindings: UnicodeBlockedFile[];
   };
 }
 
@@ -81,6 +86,7 @@ export interface MigrationOptions {
   to: TargetName[];
   onConflict?: ConflictPolicy;
   allowSecrets?: boolean;
+  allowUnsafe?: boolean;
   dryRun?: boolean;
 }
 
@@ -346,10 +352,12 @@ export async function inspectDotaiState(
       rules: [],
       skills: [],
       mcp: { servers: {} },
+      ignorePatterns: [],
       audit: {
         score: 100,
         budgets: [],
         findings: [],
+        fixesApplied: [],
         summary: { errors: 0, warnings: 0, infos: 0 },
       },
       sync: {
@@ -358,6 +366,8 @@ export async function inspectDotaiState(
         hasConflicts: false,
         blockedBySecrets: false,
         secretFindings: [],
+        blockedByUnicode: false,
+        unicodeFindings: [],
       },
     };
   }
@@ -381,6 +391,7 @@ export async function inspectDotaiState(
       lines: countLines(normalized),
       tokens: Math.ceil(Buffer.byteLength(normalized, 'utf8') / 4),
       preview: normalized.slice(0, 240),
+      content: normalized,
     };
   });
 
@@ -411,6 +422,7 @@ export async function inspectDotaiState(
     rules,
     skills,
     mcp: redactMcpConfig(bundle.mcp),
+    ignorePatterns: bundle.ignorePatterns,
     audit,
     sync: {
       files: syncResult.files.map((item) => ({
@@ -423,6 +435,8 @@ export async function inspectDotaiState(
       hasConflicts: syncResult.hasConflicts,
       blockedBySecrets: syncResult.blockedBySecrets,
       secretFindings: syncResult.secretFindings,
+      blockedByUnicode: syncResult.blockedByUnicode,
+      unicodeFindings: syncResult.unicodeFindings,
     },
   };
 }
@@ -444,6 +458,7 @@ export async function runMigration(
           dryRun: true,
           onConflict: options.onConflict ?? 'skip',
           allowSecrets: options.allowSecrets,
+          allowUnsafe: options.allowUnsafe,
         })
       : {
           files: [],
@@ -451,6 +466,8 @@ export async function runMigration(
           hasConflicts: false,
           blockedBySecrets: false,
           secretFindings: [],
+          blockedByUnicode: false,
+          unicodeFindings: [],
         };
 
     return {
@@ -461,6 +478,7 @@ export async function runMigration(
         importedRules: [],
         importedSkills: [],
         importedServers: [],
+        importedIgnorePatterns: 0,
         skillConflicts: [],
         createdConfig: false,
       },
@@ -480,6 +498,7 @@ export async function runMigration(
     targets,
     onConflict: options.onConflict ?? 'skip',
     allowSecrets: options.allowSecrets,
+    allowUnsafe: options.allowUnsafe,
   });
 
   return {
