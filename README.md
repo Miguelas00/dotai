@@ -7,11 +7,12 @@
 
 🇪🇸 Español · 🇬🇧 [English](./README.en.md)
 
-**Una única fuente de verdad para tus reglas, skills y servidores MCP en herramientas de IA.**
+**Escribe tus instrucciones de IA una sola vez y repártelas a todas tus herramientas.**
 
-Deja de copiar y pegar instrucciones, skills y configuraciones MCP entre `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/*.mdc`, `AGENTS.md`, `.github/copilot-instructions.md`, `.vscode/mcp.json`, `.windsurf/`, `.clinerules/`, `.rules` y `.agent/`. Mantén todo en `.dotai/` y sincroniza todas tus herramientas con un solo comando.
+Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) lee las reglas del proyecto en archivos y formatos distintos. En lugar de mantener 5 o 9 copias a mano, `dotai` las guarda en una sola carpeta (`.dotai/`) y genera automáticamente lo que necesita cada herramienta.
 
-> Este repositorio usa `dotai` consigo mismo (*dogfooding*) — mira [`.dotai/`](./.dotai) y la comprobación en CI dentro de [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+- **Sin `dotai`:** cambias una regla y tienes que editar a mano `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agent/rules/...`, etc.
+- **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con protección de conflictos y auditoría de contexto" width="100%">
@@ -29,6 +30,17 @@ Deja de copiar y pegar instrucciones, skills y configuraciones MCP entre `CLAUDE
    npx @miguelass/dotai sync      # genera los archivos exactos para cada herramienta
    npx @miguelass/dotai audit     # mide tokens y detecta reglas rotas o demasiado largas
    ```
+
+### Migrar de una IA a otra en un proyecto (ej. Antigravity → Claude Code)
+
+Si ya tienes tu proyecto configurado para una herramienta (por ejemplo `.agent/` de Antigravity o `.cursor/` de Cursor) y quieres pasarlo a otra:
+
+```bash
+npx @miguelass/dotai import                 # recoge tus reglas, skills y MCPs actuales en .dotai/
+npx @miguelass/dotai sync --target claude   # genera CLAUDE.md, .claude/skills/ y .mcp.json
+```
+
+*(Nota: `dotai` trabaja por proyecto dentro de la carpeta del repositorio; no modifica configuraciones globales del sistema.)*
 
 ## Demostración real: `dotai sync`
 

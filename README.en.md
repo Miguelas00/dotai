@@ -7,11 +7,12 @@
 
 🇬🇧 English · 🇪🇸 [Español](./README.md)
 
-**One source of truth for your AI coding rules, skills, and MCP servers.**
+**Write your AI project instructions once and sync them to every tool you use.**
 
-Stop copy-pasting instructions, skills, and MCP configurations across `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/*.mdc`, `AGENTS.md`, `.github/copilot-instructions.md`, `.vscode/mcp.json`, `.windsurf/`, `.clinerules/`, `.rules`, and `.agent/`. Maintain everything in `.dotai/` and sync every tool in one command.
+Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) looks for project rules in different files and formats. Instead of maintaining 5–9 copies by hand, `dotai` keeps everything in one `.dotai/` folder and generates the exact files each tool expects.
 
-> This repository dogfoods `dotai` itself — see [`.dotai/`](./.dotai) and the CI drift check in [`.github/workflows/ci.yml`](./.github/workflows/ci.yml).
+- **Without `dotai`:** whenever you update a rule, you manually edit `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agent/rules/...`, etc.
+- **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
   <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg" alt="dotai architecture: one .dotai folder synced to 9 AI tools with conflict protection and context audit" width="100%">
@@ -29,6 +30,17 @@ Stop copy-pasting instructions, skills, and MCP configurations across `CLAUDE.md
    npx @miguelass/dotai sync      # generates the exact config files for each tool
    npx @miguelass/dotai audit     # measures token footprint and catches bloated or broken rules
    ```
+
+### Migrate from one AI tool to another in a project (e.g. Antigravity → Claude Code)
+
+If your project is already configured for one tool (such as `.agent/` for Antigravity or `.cursor/` for Cursor) and you want to move it to another:
+
+```bash
+npx @miguelass/dotai import                 # pulls existing rules, skills, and MCPs into .dotai/
+npx @miguelass/dotai sync --target claude   # generates CLAUDE.md, .claude/skills/, and .mcp.json
+```
+
+*(Note: `dotai` operates per-project inside the repository directory; it does not modify global user-level tool settings.)*
 
 ## Live Demo: `dotai sync`
 
