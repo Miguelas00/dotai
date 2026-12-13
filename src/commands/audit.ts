@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { generateFilesForTargets } from '../adapters/index.js';
 import { checkMarkdownDrift, loadPackageScripts } from '../core/drift.js';
+import { parseRuleMarkdown, stripBom } from '../core/frontmatter.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
 import {
   LOCKFILE_NAME,
@@ -19,25 +20,28 @@ import type { SyncScope, TargetName } from '../types.js';
 
 export type AuditSeverity = 'error' | 'warn' | 'info';
 
+export type AuditFindingCode =
+  | 'target-line-limit'
+  | 'codex-byte-limit'
+  | 'skill-line-limit'
+  | 'empty-rule'
+  | 'unclosed-frontmatter'
+  | 'skill-missing-frontmatter'
+  | 'always-apply-tax'
+  | 'over-emphasis'
+  | 'mcp-hardcoded-secret'
+  | 'broken-path'
+  | 'broken-script'
+  | 'hidden-unicode'
+  | 'mcp-unpinned-package'
+  | 'mcp-dangerous-shell'
+  | 'ignore-missing-env'
+  | 'lockfile-drift'
+  | 'mcp-token-tax'
+  | 'mcp-tool-count';
+
 export interface AuditFinding {
-  code:
-    | 'target-line-limit'
-    | 'codex-byte-limit'
-    | 'skill-line-limit'
-    | 'empty-rule'
-    | 'skill-missing-frontmatter'
-    | 'always-apply-tax'
-    | 'over-emphasis'
-    | 'mcp-hardcoded-secret'
-    | 'broken-path'
-    | 'broken-script'
-    | 'hidden-unicode'
-    | 'mcp-unpinned-package'
-    | 'mcp-dangerous-shell'
-    | 'ignore-missing-env'
-    | 'lockfile-drift'
-    | 'mcp-token-tax'
-    | 'mcp-tool-count';
+  code: AuditFindingCode;
   severity: AuditSeverity;
   file: string;
   target?: TargetName;
@@ -110,7 +114,7 @@ function parseSkillFrontmatter(raw: string): {
   hasDescription: boolean;
   body: string;
 } {
-  const normalized = raw.replace(/\r\n/g, '\n');
+  const normalized = stripBom(raw).replace(/\r\n/g, '\n');
   if (!normalized.startsWith('---\n')) {
     return {
       valid: false,
@@ -362,11 +366,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   const ignoreRelFile = `${DOTAI_DIR_NAME}/${normalizePosixDir(bundle.config.ignoreFile)}`;
 
   for (const secretHit of scanMcpSecrets(bundle.mcp, { includeDisabled: true })) {
+    const isDisabledServer = Boolean(bundle.mcp.servers[secretHit.server]?.disabled);
+    const disabledSuffix = isDisabledServer
+      ? ` (disabled server — still stored in ${mcpRelFile})`
+      : '';
     findings.push({
       code: 'mcp-hardcoded-secret',
       severity: 'error',
       file: mcpRelFile,
-      message: `Server "${secretHit.server}" (${secretHit.location}) contains a hardcoded secret (${secretHit.rule}: ${secretHit.preview}). Replace it with an environment variable reference like \${ENV_VAR}.`,
+      message: `Server "${secretHit.server}" (${secretHit.location}) contains a hardcoded secret (${secretHit.rule}: ${secretHit.preview})${disabledSuffix}. Replace it with an environment variable reference like \${ENV_VAR}.`,
     });
   }
 
@@ -429,7 +437,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
   for (const rule of bundle.rules) {
     const ruleFile = `${DOTAI_DIR_NAME}/${rulesDir}/${path.basename(rule.filePath)}`;
-    const rawRule = await fs.readFile(rule.filePath, 'utf8');
+    const rawRule = stripBom(await fs.readFile(rule.filePath, 'utf8'));
+    const parsedMeta = parseRuleMarkdown(rawRule, rule.slug);
+    if (parsedMeta.hasUnclosedFrontmatter) {
+      findings.push({
+        code: 'unclosed-frontmatter',
+        severity: 'warn',
+        file: ruleFile,
+        message: `Rule file ${ruleFile} starts with "---" but has no closing "---" frontmatter delimiter.`,
+      });
+    }
     const unicodeHits = scanHiddenUnicode(rawRule);
     for (const hit of unicodeHits) {
       findings.push({

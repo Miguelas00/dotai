@@ -1,5 +1,5 @@
 export * from './types.js';
-export { parseRuleMarkdown, formatFrontmatter } from './core/frontmatter.js';
+export { parseRuleMarkdown, formatFrontmatter, stripBom } from './core/frontmatter.js';
 export { loadSourceBundle, DOTAI_DIR_NAME } from './core/loader.js';
 export {
   computeLineDiff,
@@ -44,6 +44,7 @@ export {
 export {
   runAudit,
   type AuditSeverity,
+  type AuditFindingCode,
   type AuditFinding,
   type TargetBudget,
   type AuditOptions,
@@ -57,6 +58,7 @@ export {
 export {
   scanMcpSecrets,
   redactMcpConfig,
+  redactSecretsInText,
   maskSecretValue,
   isEnvReference,
   type SecretFinding,

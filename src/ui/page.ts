@@ -254,6 +254,8 @@ export function renderUiHtml(options: RenderUiOptions): string {
     .stat:last-child { border-right: 0; }
     @media (max-width: 880px) {
       .stat { border-bottom: 1px solid var(--border); }
+      .summary-strip .stat:nth-child(2n) { border-right: 0; }
+      .summary-strip .stat:last-child { grid-column: 1 / -1; border-right: 0; border-bottom: 0; }
     }
     .stat-label {
       font-size: 11.5px;
@@ -483,7 +485,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
     /* Diff Drawer */
     .diff-drawer { display: none; }
     .diff-drawer.show { display: block; }
-    .diff-box { padding: 12px 16px; }
+    .diff-box { padding: 12px 16px; max-height: 460px; overflow-y: auto; }
     .diff-file {
       border: 1px solid var(--border);
       border-radius: 6px;
@@ -679,7 +681,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
       <div class="stat">
         <div class="stat-label" data-i18n="kpiIntegrity">Integrity</div>
         <div style="margin-top:6px;"><span id="lockStatusPill" class="tag">Unlocked</span></div>
-        <div class="stat-sub" style="margin-top:4px;">.dotai/lock.json</div>
+        <div id="kpiIntegritySub" class="stat-sub" style="margin-top:4px;">.dotai/lock.json</div>
       </div>
     </section>
 
@@ -764,6 +766,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
       var currentTab = 'rules';
       var selectedTargets = {};
       var editingSlug = null;
+      var editingMcpName = null;
       var mcpProbeReport = null;
       var probingMcp = false;
 
@@ -812,6 +815,17 @@ export function renderUiHtml(options: RenderUiOptions): string {
           cancelBtn: 'Cancel',
           enableBtn: 'Enable',
           disableBtn: 'Disable',
+          activeTag: 'active',
+          disabledTag: 'disabled',
+          mcpEditHint: 'Tip: replace masked **** tokens with \${ENV_VAR} before saving.',
+          targetsWord1: 'target',
+          targetsWordN: 'targets',
+          lineWord1: 'line',
+          lineWordN: 'lines',
+          fileWord1: 'file',
+          fileWordN: 'files',
+          toolWord1: 'tool',
+          toolWordN: 'tools',
           mcpTaxWarn: 'MCP Token Tax: {count} active MCP servers inject schemas into every prompt. Disable unused ones to save context.',
           ignoreHelp: 'Synced to .cursorignore, .clineignore, and .codeiumignore. Note: ignore files filter AI context and do not replace OS sandboxing.',
           noIssues: 'No issues found. Clean context, no secrets, no broken paths.',
@@ -846,7 +860,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
           probeMcpBtn: 'Medir tokens MCP (tools/list)',
           probingMcp: 'Consultando MCPs...',
           probeSummaryTitle: 'Consumo real de tokens MCP',
-          autoFixBtn: 'Auto-Fix',
+          autoFixBtn: 'Corregir',
           migrateLabel: 'Migrar:',
           conflictSkip: 'Respetar manuales',
           conflictOverwrite: 'Sobrescribir',
@@ -868,6 +882,17 @@ export function renderUiHtml(options: RenderUiOptions): string {
           cancelBtn: 'Cancelar',
           enableBtn: 'Activar',
           disableBtn: 'Desactivar',
+          activeTag: 'activo',
+          disabledTag: 'inactivo',
+          mcpEditHint: 'Consejo: sustituye los valores **** por \${ENV_VAR} antes de guardar.',
+          targetsWord1: 'destino',
+          targetsWordN: 'destinos',
+          lineWord1: 'línea',
+          lineWordN: 'líneas',
+          fileWord1: 'archivo',
+          fileWordN: 'archivos',
+          toolWord1: 'herramienta',
+          toolWordN: 'herramientas',
           mcpTaxWarn: 'Aviso MCP: {count} servidores activos cargan esquemas en cada chat. Desactiva los que no uses.',
           ignoreHelp: 'Sincronizado a .cursorignore, .clineignore y .codeiumignore. Filtra el contexto de la IA; no sustituye al sandbox del SO.',
           noIssues: 'Todo limpio. Sin secretos, sin rutas rotas y presupuesto saludable.',
@@ -914,7 +939,23 @@ export function renderUiHtml(options: RenderUiOptions): string {
         }
       }
 
+      function fmtUnit(count, key1, keyN) {
+        return count + ' ' + t(count === 1 ? key1 : keyN);
+      }
+
+      function clearToasts() {
+        var ids = ['actionToast', 'migrateToast'];
+        for (var i = 0; i < ids.length; i++) {
+          var el = document.getElementById(ids[i]);
+          if (el) {
+            el.textContent = '';
+            el.className = 'toast';
+          }
+        }
+      }
+
       function showToast(id, msg, isErr) {
+        clearToasts();
         var el = document.getElementById(id);
         el.textContent = msg;
         el.className = 'toast show ' + (isErr ? 'err' : 'ok');
@@ -962,7 +1003,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
         scoreEl.className = 'stat-value ' + (!state.initialized ? '' : score >= 85 ? 'score-good' : score >= 60 ? 'score-warn' : 'score-bad');
         document.getElementById('kpiScoreSub').textContent = state.initialized
           ? state.audit.summary.errors + ' err · ' + state.audit.summary.warnings + ' warn · ' + state.audit.summary.infos + ' info'
-          : t('notInit');
+          : '—';
 
         var detectedTools = state.tools.filter(function (x) { return x.detected; });
         document.getElementById('kpiDetected').textContent = detectedTools.length + ' / ' + state.tools.filter(function (x) { return x.supportedInScope; }).length;
@@ -972,15 +1013,16 @@ export function renderUiHtml(options: RenderUiOptions): string {
 
         var mcpCount = Object.keys((state.mcp && state.mcp.servers) || {}).length;
         document.getElementById('kpiAssets').textContent = state.rules.length + 'R · ' + state.skills.length + 'S · ' + mcpCount + 'M';
-        document.getElementById('kpiAssetsSub').textContent = state.initialized ? '.dotai/' : t('notInit');
+        document.getElementById('kpiAssetsSub').textContent = state.initialized ? '.dotai/' : '—';
 
         var maxBudget = state.audit.budgets.reduce(function (acc, b) {
           return b.estimatedTokens > acc ? b.estimatedTokens : acc;
         }, 0);
         document.getElementById('kpiTokens').textContent = state.initialized ? ('~' + maxBudget) : '--';
         document.getElementById('kpiTokensSub').textContent = state.audit.budgets.length > 0
-          ? state.audit.budgets.length + ' targets'
+          ? fmtUnit(state.audit.budgets.length, 'targetsWord1', 'targetsWordN')
           : '—';
+        document.getElementById('kpiIntegritySub').textContent = state.initialized ? '.dotai/lock.json' : '—';
 
         var banner = document.getElementById('secretBanner');
         var bannerItems = document.getElementById('secretBannerItems');
@@ -1014,7 +1056,10 @@ export function renderUiHtml(options: RenderUiOptions): string {
         var lockBanner = document.getElementById('lockBanner');
         var lockItems = document.getElementById('lockBannerItems');
         var lockPill = document.getElementById('lockStatusPill');
-        if (state.lockfile && state.lockfile.exists) {
+        if (!state.initialized) {
+          lockPill.textContent = '--';
+          lockPill.className = 'tag';
+        } else if (state.lockfile && state.lockfile.exists) {
           if (state.lockfile.drift && state.lockfile.drift.length > 0) {
             lockPill.textContent = t('lockDrift') + ' (' + state.lockfile.drift.length + ')';
             lockPill.className = 'tag tag-err';
@@ -1164,7 +1209,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
               : '<button class="btn-sm edit-rule-btn" data-slug="' + esc(r.slug) + '" type="button">' + esc(t('editBtn')) + '</button>';
             return '<div class="asset-card">' +
               '<div class="asset-head"><div class="asset-title">' + esc(r.slug) + '.md</div>' + editAction + '</div>' +
-              '<div class="asset-sub">' + esc(r.description) + ' · ' + r.lines + ' lines · ~' + r.tokens + ' tok</div>' +
+              '<div class="asset-sub">' + esc(r.description) + ' · ' + fmtUnit(r.lines, 'lineWord1', 'lineWordN') + ' · ~' + r.tokens + ' tok</div>' +
               bodyHtml + '</div>';
           }).join('');
 
@@ -1206,7 +1251,7 @@ export function renderUiHtml(options: RenderUiOptions): string {
           grid.innerHTML = state.skills.map(function (s) {
             return '<div class="asset-card">' +
               '<div class="asset-head"><div class="asset-title">' + esc(s.slug) + '/</div></div>' +
-              '<div class="asset-sub">' + s.files + ' file(s) · ' + s.lines + ' lines · ~' + s.tokens + ' tok</div></div>';
+              '<div class="asset-sub">' + fmtUnit(s.files, 'fileWord1', 'fileWordN') + ' · ' + fmtUnit(s.lines, 'lineWord1', 'lineWordN') + ' · ~' + s.tokens + ' tok</div></div>';
           }).join('');
         } else if (currentTab === 'mcp') {
           var servers = (state.mcp && state.mcp.servers) || {};
@@ -1240,20 +1285,89 @@ export function renderUiHtml(options: RenderUiOptions): string {
             '<button id="probeMcpBtn" class="btn" type="button" ' + (probingMcp || activeCount === 0 ? 'disabled' : '') + '>' + esc(probingMcp ? t('probingMcp') : t('probeMcpBtn')) + '</button>' +
             '</div>';
 
+          function buildMcpEditDraft(srv) {
+            var copy = JSON.parse(JSON.stringify(srv));
+            if (copy.env && typeof copy.env === 'object') {
+              Object.keys(copy.env).forEach(function (k) {
+                var v = String(copy.env[k] || '');
+                if (v.indexOf('****') !== -1) copy.env[k] = '\${' + k + '}';
+              });
+            }
+            if (copy.headers && typeof copy.headers === 'object') {
+              Object.keys(copy.headers).forEach(function (k) {
+                var v = String(copy.headers[k] || '');
+                if (v.indexOf('****') !== -1) {
+                  var varName = k.replace(/[^A-Za-z0-9]+/g, '_').toUpperCase();
+                  copy.headers[k] = /^bearer\s+/i.test(v) ? ('Bearer \${' + varName + '_TOKEN}') : ('\${' + varName + '}');
+                }
+              });
+            }
+            return JSON.stringify(copy, null, 2);
+          }
+
           grid.innerHTML = taxBanner + probeBarHtml + probeSummaryHtml + keys.map(function (name) {
             var srv = servers[name];
             var isDisabled = Boolean(srv.disabled);
+            var isEditing = editingMcpName === name;
             var probed = mcpProbeReport && mcpProbeReport.servers.find(function (s) { return s.server === name; });
             var tokBadge = probed && probed.status === 'ok'
-              ? ' <span class="tag tag-info">' + probed.toolCount + ' tools · ~' + probed.estimatedTokens + ' tok</span>'
+              ? ' <span class="tag tag-info">' + esc(fmtUnit(probed.toolCount, 'toolWord1', 'toolWordN')) + ' · ~' + probed.estimatedTokens + ' tok</span>'
               : '';
+            var bodyHtml = isEditing
+              ? '<div class="alert-hint" style="margin:2px 0 6px;">' + esc(t('mcpEditHint')) + '</div>' +
+                '<textarea class="rule-editor" id="mcpEditorText">' + esc(buildMcpEditDraft(srv)) + '</textarea>' +
+                '<div style="display:flex;gap:6px;">' +
+                '<button class="btn btn-primary btn-sm save-mcp-btn" data-server="' + esc(name) + '" type="button">' + esc(t('saveBtn')) + '</button>' +
+                '<button class="btn-sm cancel-mcp-btn" type="button">' + esc(t('cancelBtn')) + '</button></div>'
+              : '<div class="asset-code">' + esc(JSON.stringify(srv, null, 2)) + '</div>';
+            var actionsHtml = '<div style="display:flex;gap:6px;">' +
+              (isEditing ? '' : '<button class="btn-sm edit-mcp-btn" data-server="' + esc(name) + '" type="button">' + esc(t('editBtn')) + '</button>') +
+              '<button class="btn-sm mcp-toggle-btn" data-server="' + esc(name) + '" data-disabled="' + (isDisabled ? 'false' : 'true') + '" type="button">' + esc(isDisabled ? t('enableBtn') : t('disableBtn')) + '</button></div>';
             return '<div class="asset-card">' +
               '<div class="asset-head">' +
-              '<div class="asset-title">' + esc(name) + (isDisabled ? ' <span class="tag">disabled</span>' : ' <span class="tag tag-ok">active</span>') + tokBadge + '</div>' +
-              '<button class="btn-sm mcp-toggle-btn" data-server="' + esc(name) + '" data-disabled="' + (isDisabled ? 'false' : 'true') + '" type="button">' + esc(isDisabled ? t('enableBtn') : t('disableBtn')) + '</button>' +
+              '<div class="asset-title">' + esc(name) + (isDisabled ? ' <span class="tag">' + esc(t('disabledTag')) + '</span>' : ' <span class="tag tag-ok">' + esc(t('activeTag')) + '</span>') + tokBadge + '</div>' +
+              actionsHtml +
               '</div>' +
-              '<div class="asset-code">' + esc(JSON.stringify(srv, null, 2)) + '</div></div>';
+              bodyHtml + '</div>';
           }).join('');
+
+          var editMcpBtns = grid.querySelectorAll('.edit-mcp-btn');
+          for (var emi = 0; emi < editMcpBtns.length; emi++) {
+            editMcpBtns[emi].addEventListener('click', function (e) {
+              editingMcpName = e.target.getAttribute('data-server');
+              renderAssets();
+            });
+          }
+          var cancelMcpBtns = grid.querySelectorAll('.cancel-mcp-btn');
+          for (var cmi = 0; cmi < cancelMcpBtns.length; cmi++) {
+            cancelMcpBtns[cmi].addEventListener('click', function () {
+              editingMcpName = null;
+              renderAssets();
+            });
+          }
+          var saveMcpBtns = grid.querySelectorAll('.save-mcp-btn');
+          for (var smi = 0; smi < saveMcpBtns.length; smi++) {
+            saveMcpBtns[smi].addEventListener('click', async function (e) {
+              var serverName = e.target.getAttribute('data-server');
+              var txt = document.getElementById('mcpEditorText');
+              if (!serverName || !txt) return;
+              var parsedCfg;
+              try {
+                parsedCfg = JSON.parse(txt.value);
+              } catch (parseErr) {
+                showToast('actionToast', 'Invalid JSON: ' + parseErr.message, true);
+                return;
+              }
+              try {
+                await apiPost('/api/mcp/save', { scope: currentScope, serverName: serverName, config: parsedCfg });
+                editingMcpName = null;
+                showToast('actionToast', 'Saved MCP server: ' + serverName, false);
+                await loadState();
+              } catch (err) {
+                showToast('actionToast', err.message, true);
+              }
+            });
+          }
 
           var probeBtn = document.getElementById('probeMcpBtn');
           if (probeBtn) {
@@ -1322,14 +1436,24 @@ export function renderUiHtml(options: RenderUiOptions): string {
       document.getElementById('scopeProjectBtn').addEventListener('click', function () {
         currentScope = 'project';
         selectedTargets = {};
+        editingSlug = null;
+        editingMcpName = null;
         mcpProbeReport = null;
+        clearToasts();
+        document.getElementById('migrateFrom').value = '';
+        document.getElementById('migrateTo').value = '';
         document.getElementById('diffDrawer').classList.remove('show');
         loadState();
       });
       document.getElementById('scopeGlobalBtn').addEventListener('click', function () {
         currentScope = 'global';
         selectedTargets = {};
+        editingSlug = null;
+        editingMcpName = null;
         mcpProbeReport = null;
+        clearToasts();
+        document.getElementById('migrateFrom').value = '';
+        document.getElementById('migrateTo').value = '';
         document.getElementById('diffDrawer').classList.remove('show');
         loadState();
       });
@@ -1429,7 +1553,9 @@ export function renderUiHtml(options: RenderUiOptions): string {
             onConflict: onConflict
           });
           var changed = res.sync.files.filter(function (f) { return f.status !== 'unchanged' && f.status !== 'conflict'; }).length;
-          showToast('migrateToast', from + ' -> ' + to + ': imported ' + res.imported.importedRules.length + 'R/' + res.imported.importedSkills.length + 'S/' + res.imported.importedServers.length + 'M, wrote ' + changed + ' file(s).', false);
+          var conflicts = res.sync.files.filter(function (f) { return f.status === 'conflict'; }).length;
+          var suffix = conflicts > 0 ? (', ' + conflicts + ' skipped (conflict)') : '';
+          showToast('migrateToast', from + ' -> ' + to + ': imported ' + res.imported.importedRules.length + 'R/' + res.imported.importedSkills.length + 'S/' + res.imported.importedServers.length + 'M, wrote ' + changed + ' file(s)' + suffix + '.', false);
           await loadState();
         } catch (err) {
           showToast('migrateToast', err.message, true);
@@ -1440,8 +1566,9 @@ export function renderUiHtml(options: RenderUiOptions): string {
       async function runAutoFix() {
         try {
           var res = await apiPost('/api/fix', { scope: currentScope });
-          var count = (res.fixesApplied && res.fixesApplied.length) || 0;
-          showToast('actionToast', 'Auto-Fix applied ' + count + ' fix(es).', false);
+          var applied = res.fixesApplied || [];
+          var detail = applied.length > 0 ? (': ' + applied.join('; ')) : '';
+          showToast('actionToast', 'Auto-Fix applied ' + applied.length + ' fix(es)' + detail + '.', false);
           await loadState();
         } catch (err) {
           showToast('actionToast', err.message, true);

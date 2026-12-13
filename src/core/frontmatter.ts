@@ -3,6 +3,11 @@ export interface ParsedRuleFrontmatter {
   globs: string[];
   alwaysApply: boolean;
   body: string;
+  hasUnclosedFrontmatter?: boolean;
+}
+
+export function stripBom(raw: string): string {
+  return raw.replace(/^\uFEFF/, '');
 }
 
 function stripQuotes(value: string): string {
@@ -49,7 +54,7 @@ export function parseRuleMarkdown(
   raw: string,
   fallbackDescription: string,
 ): ParsedRuleFrontmatter {
-  const normalized = raw.replace(/\r\n/g, '\n');
+  const normalized = stripBom(raw).replace(/\r\n/g, '\n');
 
   if (!normalized.startsWith('---\n')) {
     return {
@@ -67,6 +72,7 @@ export function parseRuleMarkdown(
       globs: [],
       alwaysApply: true,
       body: normalized.trim(),
+      hasUnclosedFrontmatter: true,
     };
   }
 

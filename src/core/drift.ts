@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { stripBom } from './frontmatter.js';
 
 export interface DriftIssue {
   kind: 'broken-path' | 'broken-script';
@@ -42,7 +43,7 @@ export async function loadPackageScripts(
   const pkgPath = path.join(rootDir, 'package.json');
   let raw: string;
   try {
-    raw = await fs.readFile(pkgPath, 'utf8');
+    raw = stripBom(await fs.readFile(pkgPath, 'utf8'));
   } catch {
     return null;
   }
@@ -138,7 +139,7 @@ function normalizeCandidatePath(span: string): string | null {
     return null;
   }
 
-  if (!span.includes('/')) {
+  if (!span.includes('/') && !span.includes('\\')) {
     return null;
   }
 

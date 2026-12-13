@@ -6,11 +6,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { compactDiffLines, computeLineDiff } from '../core/diff.js';
 import { inspectDotaiState, runMigration } from '../core/detect.js';
-import { formatFrontmatter, parseRuleMarkdown } from '../core/frontmatter.js';
+import { formatFrontmatter, parseRuleMarkdown, stripBom } from '../core/frontmatter.js';
 import { loadSourceBundle } from '../core/loader.js';
 import { probeMcpServers } from '../core/mcp-probe.js';
+import { redactSecretsInText } from '../core/secrets.js';
 import { renderUiHtml } from '../ui/page.js';
 import {
+  McpServerConfigSchema,
   TargetNameSchema,
   type SyncScope,
   type TargetName,
@@ -184,7 +186,7 @@ export async function startUiServer(
   const globalDir = path.resolve(options.globalDir ?? os.homedir());
   const defaultScope: SyncScope = options.defaultScope ?? 'project';
   const csrfToken = crypto.randomBytes(24).toString('hex');
-  const version = options.version ?? '0.9.1';
+  const version = options.version ?? '0.9.2';
 
   const getRootForScope = (scope: SyncScope): string =>
     scope === 'global' ? globalDir : projectDir;
@@ -241,15 +243,22 @@ export async function startUiServer(
 
         const diffs = syncRes.files
           .filter((item) => item.status !== 'unchanged')
-          .map((item) => ({
-            relativePath: item.file.relativePath,
-            target: item.file.target,
-            status: item.status,
-            lines: compactDiffLines(
-              computeLineDiff(item.previousContent ?? '', item.file.content),
-              2,
-            ),
-          }));
+          .map((item) => {
+            const prev =
+              item.file.kind === 'mcp'
+                ? redactSecretsInText(item.previousContent ?? '')
+                : (item.previousContent ?? '');
+            const next =
+              item.file.kind === 'mcp'
+                ? redactSecretsInText(item.file.content)
+                : item.file.content;
+            return {
+              relativePath: item.file.relativePath,
+              target: item.file.target,
+              status: item.status,
+              lines: compactDiffLines(computeLineDiff(prev, next), 2),
+            };
+          });
 
         sendJson(res, 200, { diffs });
         return;
@@ -384,6 +393,70 @@ export async function startUiServer(
             'utf8',
           );
           sendJson(res, 200, { serverName, disabled: body.disabled });
+          return;
+        }
+
+        if (pathname === '/api/mcp/save') {
+          const serverName =
+            typeof body.serverName === 'string' ? body.serverName.trim() : '';
+          if (!/^[A-Za-z0-9._-]+$/.test(serverName)) {
+            sendJson(res, 400, {
+              error:
+                'Invalid server name. Use letters, numbers, ".", "-" or "_".',
+            });
+            return;
+          }
+
+          const parsedServer = McpServerConfigSchema.safeParse(body.config);
+          if (!parsedServer.success) {
+            sendJson(res, 400, {
+              error: `Invalid MCP server config: ${parsedServer.error.issues[0]?.message ?? 'schema error'}`,
+            });
+            return;
+          }
+
+          const cfg = parsedServer.data;
+          const valuesToCheck: string[] = [];
+          if ('command' in cfg) {
+            valuesToCheck.push(...cfg.args, ...Object.values(cfg.env ?? {}));
+          } else {
+            valuesToCheck.push(cfg.url, ...Object.values(cfg.headers ?? {}));
+          }
+          if (valuesToCheck.some((v) => v.includes('****'))) {
+            sendJson(res, 400, {
+              error:
+                'Replace masked "****" secret values with an environment variable reference like ${ENV_VAR} before saving.',
+            });
+            return;
+          }
+
+          const bundle = await loadSourceBundle(rootDir);
+          const mcpPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
+          let rawObj: Record<string, unknown> = { servers: {} };
+          try {
+            const existingRaw = stripBom(await fs.readFile(mcpPath, 'utf8'));
+            const parsed = JSON.parse(existingRaw) as Record<string, unknown>;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+              rawObj = parsed;
+            }
+          } catch {
+            // fallback to empty servers
+          }
+
+          const existingServers =
+            rawObj.servers &&
+            typeof rawObj.servers === 'object' &&
+            !Array.isArray(rawObj.servers)
+              ? { ...(rawObj.servers as Record<string, unknown>) }
+              : {};
+          existingServers[serverName] = cfg;
+
+          await fs.writeFile(
+            mcpPath,
+            `${JSON.stringify({ ...rawObj, servers: existingServers }, null, 2)}\n`,
+            'utf8',
+          );
+          sendJson(res, 200, { serverName, saved: true });
           return;
         }
 

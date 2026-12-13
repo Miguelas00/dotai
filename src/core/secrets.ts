@@ -358,3 +358,41 @@ export function redactMcpConfig(mcp: McpConfig): McpConfig {
 
   return { servers: redactedServers };
 }
+
+export function redactSecretsInText(text: string): string {
+  let out = text;
+
+  // Mask known provider token prefixes anywhere in diff text
+  const tokenPatterns = [...GITHUB_TOKEN_PATTERNS, ...API_KEY_PREFIX_PATTERNS];
+  for (const baseRe of tokenPatterns) {
+    const globalRe = new RegExp(baseRe.source, 'g');
+    out = out.replace(globalRe, (match) => maskSecretValue(match));
+  }
+
+  // Mask URL credentials / sensitive query parameters
+  out = out.replace(/https?:\/\/[^\s"'<>]+/gi, (rawUrl) => redactUrl(rawUrl));
+
+  // Mask JSON key-value pairs with sensitive keys ("GITHUB_TOKEN": "...", "Authorization": "Bearer ...")
+  out = out.replace(
+    /"([^"\\]+)"(\s*:\s*)"([^"\\]*)"/g,
+    (full, key: string, sep: string, val: string) => {
+      if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
+        return `"${key}"${sep}"${maskSecretValue(val)}"`;
+      }
+      return full;
+    },
+  );
+
+  // Mask TOML key = "value" pairs with sensitive keys
+  out = out.replace(
+    /^(\s*["']?([A-Za-z0-9_.-]+)["']?\s*=\s*)"([^"\n]*)"/gm,
+    (full, prefix: string, key: string, val: string) => {
+      if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
+        return `${prefix}"${maskSecretValue(val)}"`;
+      }
+      return full;
+    },
+  );
+
+  return out;
+}

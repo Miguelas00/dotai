@@ -79,7 +79,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.9.1');
+  .version('0.9.2');
 
 program
   .command('init')
@@ -559,7 +559,7 @@ program
       );
     } else {
       console.log(
-        `\n${pc.cyan('Import complete. Run `dotai sync` to regenerate target files.')}`,
+        `\n${pc.cyan('Import complete. Edit .dotai/config.json to narrow targets (or pass --target) and run `dotai sync`.')}`,
       );
     }
   });
@@ -850,7 +850,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.9.1',
+        version: '0.9.2',
       });
 
       console.log(

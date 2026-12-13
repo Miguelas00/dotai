@@ -10,7 +10,7 @@ import {
   type SkillFile,
   type SourceBundle,
 } from '../types.js';
-import { parseRuleMarkdown } from './frontmatter.js';
+import { parseRuleMarkdown, stripBom } from './frontmatter.js';
 
 export const DOTAI_DIR_NAME = '.dotai';
 export const CONFIG_FILE_NAME = 'config.json';
@@ -26,10 +26,28 @@ async function fileExists(filePath: string): Promise<boolean> {
 
 export function slugifyFilename(fileName: string): string {
   const base = path.basename(fileName, path.extname(fileName));
-  return base
-    .toLowerCase()
-    .replace(/[^a-z0-9-_]+/g, '-')
-    .replace(/^-+|-+$/g, '') || 'rule';
+  return (
+    base
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9-_]+/g, '-')
+      .replace(/^-+|-+$/g, '') || 'rule'
+  );
+}
+
+function disambiguateSlug(baseSlug: string, usedSlugs: Set<string>): string {
+  if (!usedSlugs.has(baseSlug)) {
+    usedSlugs.add(baseSlug);
+    return baseSlug;
+  }
+  let counter = 2;
+  while (usedSlugs.has(`${baseSlug}-${counter}`)) {
+    counter += 1;
+  }
+  const unique = `${baseSlug}-${counter}`;
+  usedSlugs.add(unique);
+  return unique;
 }
 
 async function readSkillFilesRecursive(
@@ -46,7 +64,7 @@ async function readSkillFilesRecursive(
       collected.push(...(await readSkillFilesRecursive(baseDir, fullPath)));
     } else if (entry.isFile()) {
       const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
-      const raw = await fs.readFile(fullPath, 'utf8');
+      const raw = stripBom(await fs.readFile(fullPath, 'utf8'));
       collected.push({
         relativePath: rel,
         content: raw.replace(/\r\n/g, '\n'),
@@ -70,7 +88,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
   const configPath = path.join(dotaiDir, CONFIG_FILE_NAME);
   let config: DotaiConfig;
   if (await fileExists(configPath)) {
-    const rawConfig = await fs.readFile(configPath, 'utf8');
+    const rawConfig = stripBom(await fs.readFile(configPath, 'utf8'));
     let parsedJson: unknown;
     try {
       parsedJson = JSON.parse(rawConfig);
@@ -86,6 +104,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
 
   const rulesPath = path.join(dotaiDir, config.rulesDir);
   const rules: RuleDocument[] = [];
+  const usedRuleSlugs = new Set<string>();
   if (await fileExists(rulesPath)) {
     const entries = await fs.readdir(rulesPath, { withFileTypes: true });
     const markdownFiles = entries
@@ -95,8 +114,8 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
 
     for (const fileName of markdownFiles) {
       const fullPath = path.join(rulesPath, fileName);
-      const raw = await fs.readFile(fullPath, 'utf8');
-      const slug = slugifyFilename(fileName);
+      const raw = stripBom(await fs.readFile(fullPath, 'utf8'));
+      const slug = disambiguateSlug(slugifyFilename(fileName), usedRuleSlugs);
       const parsed = parseRuleMarkdown(raw, slug);
       rules.push({
         slug,
@@ -111,6 +130,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
 
   const skillsPath = path.join(dotaiDir, config.skillsDir);
   const skills: SkillDocument[] = [];
+  const usedSkillSlugs = new Set<string>();
   if (await fileExists(skillsPath)) {
     const entries = await fs.readdir(skillsPath, { withFileTypes: true });
     const skillDirs = entries
@@ -123,7 +143,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
       const files = await readSkillFilesRecursive(dirPath, dirPath);
       if (files.length === 0) continue;
       skills.push({
-        slug: slugifyFilename(dirName),
+        slug: disambiguateSlug(slugifyFilename(dirName), usedSkillSlugs),
         dirPath,
         files,
       });
@@ -133,7 +153,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
   const mcpPath = path.join(dotaiDir, config.mcpFile);
   let mcp: McpConfig = { servers: {} };
   if (await fileExists(mcpPath)) {
-    const rawMcp = await fs.readFile(mcpPath, 'utf8');
+    const rawMcp = stripBom(await fs.readFile(mcpPath, 'utf8'));
     let parsedJson: unknown;
     try {
       parsedJson = JSON.parse(rawMcp);
@@ -148,7 +168,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
   const ignorePath = path.join(dotaiDir, config.ignoreFile);
   let ignorePatterns: string[] = [];
   if (await fileExists(ignorePath)) {
-    const rawIgnore = await fs.readFile(ignorePath, 'utf8');
+    const rawIgnore = stripBom(await fs.readFile(ignorePath, 'utf8'));
     ignorePatterns = rawIgnore
       .replace(/\r\n/g, '\n')
       .split('\n')

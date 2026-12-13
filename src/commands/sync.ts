@@ -14,6 +14,7 @@ import {
   stripMarkdownBanner,
 } from '../adapters/shared.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
+import { stripBom } from '../core/frontmatter.js';
 import {
   readLockfile,
   verifyLockfile,
@@ -75,7 +76,7 @@ export interface SyncResult {
 
 async function readNormalized(filePath: string): Promise<string | null> {
   try {
-    const raw = await fs.readFile(filePath, 'utf8');
+    const raw = stripBom(await fs.readFile(filePath, 'utf8'));
     return raw.replace(/\r\n/g, '\n');
   } catch {
     return null;

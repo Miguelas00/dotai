@@ -3,9 +3,10 @@ import path from 'node:path';
 import {
   GENERATED_IGNORE_BANNER,
   GENERATED_MD_BANNER,
+  GENERATED_TOML_BANNER,
   stripMarkdownBanner,
 } from '../adapters/shared.js';
-import { formatFrontmatter, parseRuleMarkdown } from '../core/frontmatter.js';
+import { formatFrontmatter, parseRuleMarkdown, stripBom } from '../core/frontmatter.js';
 import {
   CONFIG_FILE_NAME,
   DOTAI_DIR_NAME,
@@ -45,7 +46,7 @@ export interface ImportResult {
 
 async function readIfExists(filePath: string): Promise<string | null> {
   try {
-    return await fs.readFile(filePath, 'utf8');
+    return stripBom(await fs.readFile(filePath, 'utf8'));
   } catch {
     return null;
   }
@@ -75,7 +76,7 @@ async function listSkillFilesRecursive(
       collected.push(...(await listSkillFilesRecursive(baseDir, fullPath)));
     } else if (entry.isFile()) {
       const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
-      const raw = await fs.readFile(fullPath, 'utf8');
+      const raw = stripBom(await fs.readFile(fullPath, 'utf8'));
       collected.push({ rel, content: raw.replace(/\r\n/g, '\n') });
     }
   }
@@ -87,7 +88,7 @@ function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
   const servers: Record<string, McpServerConfig> = {};
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawJson);
+    parsed = JSON.parse(stripBom(rawJson));
   } catch {
     return servers;
   }
@@ -107,6 +108,138 @@ function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
     }
   }
 
+  return servers;
+}
+
+function unquoteTomlString(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1).replace(/\\"/g, '"').replace(/\\\\/g, '\\');
+  }
+  return trimmed;
+}
+
+function parseTomlStringArray(raw: string): string[] {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('[') || !trimmed.endsWith(']')) return [];
+  try {
+    const parsed = JSON.parse(trimmed);
+    if (Array.isArray(parsed)) {
+      return parsed.map((v) => String(v));
+    }
+  } catch {
+    // fallback below for single-quoted TOML arrays
+  }
+  const inner = trimmed.slice(1, -1).trim();
+  if (!inner) return [];
+  return inner
+    .split(',')
+    .map((part) => unquoteTomlString(part))
+    .filter(Boolean);
+}
+
+function parseTomlInlineTable(raw: string): Record<string, string> {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith('{') || !trimmed.endsWith('}')) return {};
+  const inner = trimmed.slice(1, -1).trim();
+  if (!inner) return {};
+  const out: Record<string, string> = {};
+  for (const part of inner.split(',')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const k = unquoteTomlString(part.slice(0, eqIdx));
+    const v = unquoteTomlString(part.slice(eqIdx + 1));
+    if (k) out[k] = v;
+  }
+  return out;
+}
+
+function extractCodexTomlMcpServers(
+  rawToml: string,
+): Record<string, McpServerConfig> {
+  const cleaned = stripBom(rawToml).replace(/\r\n/g, '\n');
+  if (cleaned.includes(GENERATED_TOML_BANNER)) return {};
+
+  const drafts = new Map<string, Record<string, unknown>>();
+  let currentServer: string | null = null;
+  let currentSubtable: 'env' | 'headers' | null = null;
+
+  for (const rawLine of cleaned.split('\n')) {
+    const line = rawLine.trim();
+    if (!line || line.startsWith('#')) continue;
+
+    if (line.startsWith('[') && line.endsWith(']')) {
+      const header = line.slice(1, -1).trim();
+      const subMatch = /^mcp_servers\.([^\s.]+|"[^"]+"|'[^']+')\.(env|http_headers|headers)$/.exec(
+        header,
+      );
+      if (subMatch && subMatch[1] && subMatch[2]) {
+        currentServer = unquoteTomlString(subMatch[1]);
+        currentSubtable = subMatch[2] === 'env' ? 'env' : 'headers';
+        if (!drafts.has(currentServer)) drafts.set(currentServer, {});
+        continue;
+      }
+
+      const srvMatch = /^mcp_servers\.([^\s.]+|"[^"]+"|'[^']+')$/.exec(header);
+      if (srvMatch && srvMatch[1]) {
+        currentServer = unquoteTomlString(srvMatch[1]);
+        currentSubtable = null;
+        if (!drafts.has(currentServer)) drafts.set(currentServer, {});
+        continue;
+      }
+
+      currentServer = null;
+      currentSubtable = null;
+      continue;
+    }
+
+    if (!currentServer) continue;
+    const eqIdx = line.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = unquoteTomlString(line.slice(0, eqIdx));
+    const rawVal = line.slice(eqIdx + 1).replace(/\s+#[^"']*$/, '').trim();
+    const draft = drafts.get(currentServer)!;
+
+    if (currentSubtable === 'env') {
+      const envObj = (draft.env as Record<string, string> | undefined) ?? {};
+      envObj[key] = unquoteTomlString(rawVal);
+      draft.env = envObj;
+    } else if (currentSubtable === 'headers') {
+      const headersObj =
+        (draft.headers as Record<string, string> | undefined) ?? {};
+      headersObj[key] = unquoteTomlString(rawVal);
+      draft.headers = headersObj;
+    } else if (key === 'command') {
+      draft.command = unquoteTomlString(rawVal);
+    } else if (key === 'args') {
+      draft.args = parseTomlStringArray(rawVal);
+    } else if (key === 'url') {
+      draft.url = unquoteTomlString(rawVal);
+    } else if (key === 'env') {
+      draft.env = {
+        ...((draft.env as Record<string, string> | undefined) ?? {}),
+        ...parseTomlInlineTable(rawVal),
+      };
+    } else if (key === 'http_headers' || key === 'headers') {
+      draft.headers = {
+        ...((draft.headers as Record<string, string> | undefined) ?? {}),
+        ...parseTomlInlineTable(rawVal),
+      };
+    } else if (key === 'enabled' && rawVal === 'false') {
+      draft.disabled = true;
+    }
+  }
+
+  const servers: Record<string, McpServerConfig> = {};
+  for (const [name, candidate] of drafts.entries()) {
+    const validated = McpServerConfigSchema.safeParse(candidate);
+    if (validated.success) {
+      servers[name] = validated.data;
+    }
+  }
   return servers;
 }
 
@@ -171,7 +304,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       const entries = await fs.readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
         if (!entry.isFile() || !/\.(md|mdc)$/i.test(entry.name)) continue;
-        const raw = await fs.readFile(path.join(dir, entry.name), 'utf8');
+        const raw = stripBom(await fs.readFile(path.join(dir, entry.name), 'utf8'));
         if (isGeneratedByDotai(raw)) continue;
         const slug = slugifyFilename(entry.name);
         ruleSources.push({ slug, raw, fallbackDesc: slug });
@@ -395,6 +528,15 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   // 3. Collect MCP servers
   const mcpPath = path.join(dotaiDir, 'mcp.json');
   const existingMcpRaw = await readIfExists(mcpPath);
+  if (existingMcpRaw !== null) {
+    try {
+      JSON.parse(stripBom(existingMcpRaw));
+    } catch (err) {
+      throw new Error(
+        `Invalid JSON in ${DOTAI_DIR_NAME}/mcp.json: ${(err as Error).message}. Fix or remove it before running "dotai import".`,
+      );
+    }
+  }
   const mergedServers: Record<string, McpServerConfig> = existingMcpRaw
     ? extractMcpServers(existingMcpRaw)
     : {};
@@ -404,6 +546,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'antigravity', rel: '.gemini/antigravity/mcp_config.json' },
         { target: 'claude', rel: '.claude.json' },
         { target: 'gemini', rel: '.gemini/settings.json' },
+        { target: 'codex', rel: '.codex/config.toml' },
         { target: 'cursor', rel: '.cursor/mcp.json' },
       ]
     : [
@@ -411,6 +554,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'claude', rel: '.mcp.json' },
         { target: 'gemini', rel: '.gemini/settings.json' },
         { target: 'copilot', rel: '.vscode/mcp.json' },
+        { target: 'codex', rel: '.codex/config.toml' },
         { target: 'antigravity', rel: '.agent/mcp.json' },
         { target: 'windsurf', rel: '.windsurf/mcp.json' },
         { target: 'cline', rel: '.cline/mcp.json' },
@@ -420,7 +564,9 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     if (!matchesSource(target)) continue;
     const raw = await readIfExists(path.join(rootDir, ...rel.split('/')));
     if (!raw) continue;
-    const found = extractMcpServers(raw);
+    const found = rel.endsWith('.toml')
+      ? extractCodexTomlMcpServers(raw)
+      : extractMcpServers(raw);
     for (const [name, config] of Object.entries(found)) {
       if (force || !(name in mergedServers)) {
         mergedServers[name] = config;
