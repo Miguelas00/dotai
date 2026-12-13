@@ -33,7 +33,7 @@ npx @miguelass/dotai ui --global   # global user configs across your PC (~/.dota
 - **Safe Sync Health Score (`0–100`):** blocks exposed MCP API keys and hidden Unicode prompt injections, and flags unpinned MCP packages or broken paths before syncing.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.9.1-dark" alt="dotai ui local web dashboard showing Safe Sync health score, secret blocking, 1-click migration, and drift audit" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.9.1-dark-en" alt="dotai ui local web dashboard showing Safe Sync health score, secret blocking, 1-click migration, and drift audit" width="100%">
 </p>
 
 ## How it works in 3 steps (CLI)
