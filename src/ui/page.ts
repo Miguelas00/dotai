@@ -276,6 +276,14 @@ export function renderUiHtml(options: RenderUiOptions): string {
       </div>
     </section>
 
+    <section id="lockBanner" class="alert-banner" role="alert">
+      <div class="alert-title" data-i18n="lockBannerTitle">Safe Sync blocked writing: MCP or skill changes differ from .dotai/lock.json</div>
+      <div id="lockBannerItems"></div>
+      <div style="margin-top:8px;">
+        <button id="approveLockBtn" class="btn btn-sm btn-fix" type="button" data-i18n="approveLockBtn">Approve &amp; Update Lockfile</button>
+      </div>
+    </section>
+
     <section class="kpi-grid">
       <div class="card">
         <div class="kpi-label" data-i18n="kpiHealth">Safe Sync Score</div>
@@ -320,12 +328,16 @@ export function renderUiHtml(options: RenderUiOptions): string {
       </div>
 
       <div class="card">
-        <h2 data-i18n="actionsTitle">Workspace Actions</h2>
+        <h2>
+          <span data-i18n="actionsTitle">Workspace Actions</span>
+          <span id="lockStatusPill" class="pill">Unlocked</span>
+        </h2>
         <p class="desc" data-i18n="actionsDesc">Manage your single source of truth for the checked tools below.</p>
         <div class="quick-btns">
           <button id="initBtn" class="btn btn-cyan" type="button" data-i18n="initBtn">Initialize .dotai/</button>
           <button id="importBtn" class="btn" type="button" data-i18n="importBtn">Import Detected</button>
           <button id="diffBtn" class="btn" type="button" data-i18n="diffBtn">Preview Diff</button>
+          <button id="lockBtn" class="btn" type="button" data-i18n="lockBtn">Lock Configs</button>
           <button id="syncBtn" class="btn btn-primary" type="button" data-i18n="syncBtn">Sync Selected</button>
         </div>
         <div id="actionToast" class="toast"></div>
@@ -382,6 +394,8 @@ export function renderUiHtml(options: RenderUiOptions): string {
       var currentTab = 'rules';
       var selectedTargets = {};
       var editingSlug = null;
+      var mcpProbeReport = null;
+      var probingMcp = false;
 
       var I18N = {
         en: {
@@ -393,6 +407,15 @@ export function renderUiHtml(options: RenderUiOptions): string {
           secretBannerHint: 'Replace raw tokens with \${ENV_VAR} in .dotai/mcp.json before syncing.',
           unicodeBannerTitle: 'Safe Sync blocked writing: hidden Unicode prompt-injection characters detected',
           stripUnicodeBtn: 'Strip Hidden Unicode (Auto-Fix)',
+          lockBannerTitle: 'Safe Sync blocked writing: MCP or skill changes differ from .dotai/lock.json',
+          approveLockBtn: 'Approve & Update Lockfile',
+          lockBtn: 'Lock Configs',
+          lockLocked: 'Locked',
+          lockUnlocked: 'Unlocked',
+          lockDrift: 'Lock Drift',
+          probeMcpBtn: 'Measure MCP Tokens (tools/list)',
+          probingMcp: 'Probing MCP servers...',
+          probeSummaryTitle: 'Measured MCP Token Tax',
           autoFixBtn: 'Auto-Fix',
           kpiHealth: 'Safe Sync Score',
           kpiTools: 'Detected AI Tools',
@@ -445,6 +468,15 @@ export function renderUiHtml(options: RenderUiOptions): string {
           secretBannerHint: 'Sustituye los tokens reales por \${ENV_VAR} en .dotai/mcp.json antes de sincronizar.',
           unicodeBannerTitle: 'Safe Sync bloqueó la escritura: se detectó Unicode oculto de prompt-injection',
           stripUnicodeBtn: 'Limpiar Unicode oculto (Auto-Fix)',
+          lockBannerTitle: 'Safe Sync bloqueó la escritura: hay cambios en MCPs o skills respecto a .dotai/lock.json',
+          approveLockBtn: 'Aprobar y actualizar Lockfile',
+          lockBtn: 'Bloquear integridad',
+          lockLocked: 'Verificado (Lock)',
+          lockUnlocked: 'Sin lockfile',
+          lockDrift: 'Cambio detectado',
+          probeMcpBtn: 'Medir tokens MCP (tools/list)',
+          probingMcp: 'Consultando servidores MCP...',
+          probeSummaryTitle: 'Consumo real de tokens MCP',
           autoFixBtn: 'Auto-Fix',
           kpiHealth: 'Salud Safe Sync',
           kpiTools: 'IAs Detectadas',
@@ -612,6 +644,37 @@ export function renderUiHtml(options: RenderUiOptions): string {
           return f.code === 'hidden-unicode' || f.code === 'ignore-missing-env';
         });
         document.getElementById('autoFixBtn').disabled = !hasFixable;
+
+        var lockBanner = document.getElementById('lockBanner');
+        var lockItems = document.getElementById('lockBannerItems');
+        var lockPill = document.getElementById('lockStatusPill');
+        if (state.lockfile && state.lockfile.exists) {
+          if (state.lockfile.drift && state.lockfile.drift.length > 0) {
+            lockPill.textContent = t('lockDrift') + ' (' + state.lockfile.drift.length + ')';
+            lockPill.style.borderColor = 'rgba(248,113,113,0.6)';
+            lockPill.style.color = '#fecaca';
+          } else {
+            lockPill.textContent = t('lockLocked');
+            lockPill.style.borderColor = 'rgba(52,211,153,0.5)';
+            lockPill.style.color = '#6ee7b7';
+          }
+        } else {
+          lockPill.textContent = t('lockUnlocked');
+          lockPill.style.borderColor = '';
+          lockPill.style.color = '';
+        }
+
+        if (state.sync.blockedByLockDrift && state.sync.lockDrift && state.sync.lockDrift.length > 0) {
+          lockBanner.classList.add('show');
+          lockItems.innerHTML = state.sync.lockDrift.map(function (d) {
+            return '<div class="alert-item">• [' + esc(d.kind) + '] ' + esc(d.id) + ' (' + esc(d.change) + ')</div>';
+          }).join('');
+        } else {
+          lockBanner.classList.remove('show');
+          lockItems.innerHTML = '';
+        }
+
+        document.getElementById('lockBtn').disabled = !state.initialized;
 
         var supportedTools = state.tools.filter(function (x) { return x.supportedInScope; });
         var fromSel = document.getElementById('migrateFrom');
@@ -792,16 +855,58 @@ export function renderUiHtml(options: RenderUiOptions): string {
           var taxBanner = activeCount >= 5
             ? '<div class="warn-strip">' + esc(t('mcpTaxWarn').replace('{count}', String(activeCount))) + '</div>'
             : '';
-          grid.innerHTML = taxBanner + keys.map(function (name) {
+
+          var probeSummaryHtml = '';
+          if (mcpProbeReport) {
+            var rows = mcpProbeReport.servers.map(function (ps) {
+              var detail = ps.status === 'ok'
+                ? (ps.toolCount + ' tool(s) · ~' + ps.estimatedTokens + ' tok (' + ps.durationMs + 'ms)')
+                : (ps.status + ': ' + (ps.error || ''));
+              return '<div class="asset-sub" style="margin:3px 0;">• <b>' + esc(ps.server) + '</b> [' + esc(ps.transport) + '] — ' + esc(detail) + '</div>';
+            }).join('');
+            var warnRows = (mcpProbeReport.warnings || []).map(function (w) {
+              return '<div class="asset-sub" style="color:var(--amber);margin:3px 0;">! ' + esc(w.message) + '</div>';
+            }).join('');
+            probeSummaryHtml = '<div class="asset-card" style="grid-column:1 / -1;border-color:rgba(0,210,255,0.4);">' +
+              '<div class="asset-head"><div class="asset-title">' + esc(t('probeSummaryTitle')) + ': ' + mcpProbeReport.totalTools + ' tool(s) · ~' + mcpProbeReport.totalEstimatedTokens + ' tok</div></div>' +
+              rows + warnRows + '</div>';
+          }
+
+          var probeBarHtml = '<div style="grid-column:1 / -1;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">' +
+            '<button id="probeMcpBtn" class="btn btn-cyan" type="button" ' + (probingMcp || activeCount === 0 ? 'disabled' : '') + '>' + esc(probingMcp ? t('probingMcp') : t('probeMcpBtn')) + '</button>' +
+            '</div>';
+
+          grid.innerHTML = taxBanner + probeBarHtml + probeSummaryHtml + keys.map(function (name) {
             var srv = servers[name];
             var isDisabled = Boolean(srv.disabled);
+            var probed = mcpProbeReport && mcpProbeReport.servers.find(function (s) { return s.server === name; });
+            var tokBadge = probed && probed.status === 'ok'
+              ? ' <span class="badge b-detected">' + probed.toolCount + ' tools · ~' + probed.estimatedTokens + ' tok</span>'
+              : '';
             return '<div class="asset-card">' +
               '<div class="asset-head">' +
-              '<div class="asset-title">' + esc(name) + (isDisabled ? ' <span class="badge">disabled</span>' : ' <span class="badge b-synced">active</span>') + '</div>' +
+              '<div class="asset-title">' + esc(name) + (isDisabled ? ' <span class="badge">disabled</span>' : ' <span class="badge b-synced">active</span>') + tokBadge + '</div>' +
               '<button class="btn-sm mcp-toggle-btn" data-server="' + esc(name) + '" data-disabled="' + (isDisabled ? 'false' : 'true') + '" type="button">' + esc(isDisabled ? t('enableBtn') : t('disableBtn')) + '</button>' +
               '</div>' +
               '<div class="asset-code">' + esc(JSON.stringify(srv, null, 2)) + '</div></div>';
           }).join('');
+
+          var probeBtn = document.getElementById('probeMcpBtn');
+          if (probeBtn) {
+            probeBtn.addEventListener('click', async function () {
+              probingMcp = true;
+              renderAssets();
+              try {
+                mcpProbeReport = await apiPost('/api/mcp/probe', { scope: currentScope });
+                showToast('actionToast', 'MCP probe: ' + mcpProbeReport.totalTools + ' tool(s), ~' + mcpProbeReport.totalEstimatedTokens + ' tok.', false);
+              } catch (err) {
+                showToast('actionToast', err.message, true);
+              } finally {
+                probingMcp = false;
+                renderAssets();
+              }
+            });
+          }
 
           var toggleBtns = grid.querySelectorAll('.mcp-toggle-btn');
           for (var ti = 0; ti < toggleBtns.length; ti++) {
@@ -853,42 +958,16 @@ export function renderUiHtml(options: RenderUiOptions): string {
       document.getElementById('scopeProjectBtn').addEventListener('click', function () {
         currentScope = 'project';
         selectedTargets = {};
+        mcpProbeReport = null;
         document.getElementById('diffDrawer').classList.remove('show');
-        async function runAutoFix() {
-        try {
-          var res = await apiPost('/api/fix', { scope: currentScope });
-          var count = (res.fixesApplied && res.fixesApplied.length) || 0;
-          showToast('actionToast', 'Auto-Fix applied ' + count + ' fix(es).', false);
-          await loadState();
-        } catch (err) {
-          showToast('actionToast', err.message, true);
-        }
-      }
-
-      document.getElementById('autoFixBtn').addEventListener('click', runAutoFix);
-      document.getElementById('unicodeFixBtn').addEventListener('click', runAutoFix);
-
-      loadState();
+        loadState();
       });
       document.getElementById('scopeGlobalBtn').addEventListener('click', function () {
         currentScope = 'global';
         selectedTargets = {};
+        mcpProbeReport = null;
         document.getElementById('diffDrawer').classList.remove('show');
-        async function runAutoFix() {
-        try {
-          var res = await apiPost('/api/fix', { scope: currentScope });
-          var count = (res.fixesApplied && res.fixesApplied.length) || 0;
-          showToast('actionToast', 'Auto-Fix applied ' + count + ' fix(es).', false);
-          await loadState();
-        } catch (err) {
-          showToast('actionToast', err.message, true);
-        }
-      }
-
-      document.getElementById('autoFixBtn').addEventListener('click', runAutoFix);
-      document.getElementById('unicodeFixBtn').addEventListener('click', runAutoFix);
-
-      loadState();
+        loadState();
       });
       document.getElementById('langEnBtn').addEventListener('click', function () {
         currentLang = 'en';
@@ -1000,8 +1079,20 @@ export function renderUiHtml(options: RenderUiOptions): string {
         }
       }
 
+      async function runUpdateLock() {
+        try {
+          var res = await apiPost('/api/lock', { scope: currentScope });
+          showToast('actionToast', 'Locked ' + res.trackedServers + ' MCP(s) and ' + res.trackedSkills + ' skill file(s).', false);
+          await loadState();
+        } catch (err) {
+          showToast('actionToast', err.message, true);
+        }
+      }
+
       document.getElementById('autoFixBtn').addEventListener('click', runAutoFix);
       document.getElementById('unicodeFixBtn').addEventListener('click', runAutoFix);
+      document.getElementById('lockBtn').addEventListener('click', runUpdateLock);
+      document.getElementById('approveLockBtn').addEventListener('click', runUpdateLock);
 
       loadState();
     })();

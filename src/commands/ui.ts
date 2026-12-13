@@ -8,6 +8,7 @@ import { compactDiffLines, computeLineDiff } from '../core/diff.js';
 import { inspectDotaiState, runMigration } from '../core/detect.js';
 import { formatFrontmatter, parseRuleMarkdown } from '../core/frontmatter.js';
 import { loadSourceBundle } from '../core/loader.js';
+import { probeMcpServers } from '../core/mcp-probe.js';
 import { renderUiHtml } from '../ui/page.js';
 import {
   TargetNameSchema,
@@ -17,6 +18,7 @@ import {
 import { runAudit } from './audit.js';
 import { runImport } from './import.js';
 import { runInit } from './init.js';
+import { runLock } from './lock.js';
 import { runSync, type ConflictPolicy } from './sync.js';
 
 export interface UiServerOptions {
@@ -182,7 +184,7 @@ export async function startUiServer(
   const globalDir = path.resolve(options.globalDir ?? os.homedir());
   const defaultScope: SyncScope = options.defaultScope ?? 'project';
   const csrfToken = crypto.randomBytes(24).toString('hex');
-  const version = options.version ?? '0.8.0';
+  const version = options.version ?? '0.9.0';
 
   const getRootForScope = (scope: SyncScope): string =>
     scope === 'global' ? globalDir : projectDir;
@@ -299,9 +301,14 @@ export async function startUiServer(
             onConflict,
             allowSecrets: Boolean(body.allowSecrets),
             allowUnsafe: Boolean(body.allowUnsafe),
+            updateLock: Boolean(body.updateLock),
           });
 
-          if (result.blockedBySecrets || result.blockedByUnicode) {
+          if (
+            result.blockedBySecrets ||
+            result.blockedByUnicode ||
+            result.blockedByLockDrift
+          ) {
             const reasons: string[] = [];
             if (result.blockedBySecrets) {
               reasons.push(`${result.secretFindings.length} hardcoded secret(s)`);
@@ -311,8 +318,13 @@ export async function startUiServer(
                 `${result.unicodeFindings.length} file(s) with hidden Unicode`,
               );
             }
+            if (result.blockedByLockDrift) {
+              reasons.push(
+                `${result.lockDrift.length} unapproved lockfile change(s)`,
+              );
+            }
             sendJson(res, 409, {
-              error: `Safe Sync blocked: ${reasons.join(' and ')} detected.`,
+              error: `Safe Sync blocked: ${reasons.join(', ')} detected.`,
               ...result,
             });
             return;
@@ -425,6 +437,21 @@ export async function startUiServer(
           return;
         }
 
+        if (pathname === '/api/lock') {
+          const result = await runLock({ rootDir });
+          sendJson(res, 200, result);
+          return;
+        }
+
+        if (pathname === '/api/mcp/probe') {
+          const bundle = await loadSourceBundle(rootDir);
+          const timeoutMs =
+            typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined;
+          const report = await probeMcpServers(bundle.mcp, { timeoutMs });
+          sendJson(res, 200, report);
+          return;
+        }
+
         if (pathname === '/api/migrate') {
           const fromParsed = TargetNameSchema.safeParse(body.from);
           if (!fromParsed.success) {
@@ -445,10 +472,15 @@ export async function startUiServer(
             onConflict: parseConflictPolicyValue(body.onConflict),
             allowSecrets: Boolean(body.allowSecrets),
             allowUnsafe: Boolean(body.allowUnsafe),
+            updateLock: Boolean(body.updateLock),
             dryRun: Boolean(body.dryRun),
           });
 
-          if (result.sync.blockedBySecrets || result.sync.blockedByUnicode) {
+          if (
+            result.sync.blockedBySecrets ||
+            result.sync.blockedByUnicode ||
+            result.sync.blockedByLockDrift
+          ) {
             const reasons: string[] = [];
             if (result.sync.blockedBySecrets) {
               reasons.push(
@@ -460,8 +492,13 @@ export async function startUiServer(
                 `${result.sync.unicodeFindings.length} file(s) with hidden Unicode`,
               );
             }
+            if (result.sync.blockedByLockDrift) {
+              reasons.push(
+                `${result.sync.lockDrift.length} unapproved lockfile change(s)`,
+              );
+            }
             sendJson(res, 409, {
-              error: `Safe Sync blocked: ${reasons.join(' and ')} detected.`,
+              error: `Safe Sync blocked: ${reasons.join(', ')} detected.`,
               ...result,
             });
             return;

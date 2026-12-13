@@ -29,7 +29,7 @@ npx @miguelass/dotai ui --global   # global user configs across your PC (~/.dota
 
 - **Auto-detects** which AI tools are configured on your machine (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`...).
 - **1-Click Migration** from one AI tool to another (rules, skills, and MCP servers) with live diff preview.
-- **Interactive controls:** toggle MCP servers ON/OFF in 1 click (to cut *MCP Token Tax*), quick-edit rules live, and run **Auto-Fix** for hidden Unicode and `.env` ignore rules.
+- **Interactive controls:** toggle MCP servers ON/OFF in 1 click, **measure live MCP token tax (`tools/list`)**, quick-edit rules, lock integrity hashes in `.dotai/lock.json`, and run **Auto-Fix**.
 - **Safe Sync Health Score (`0–100`):** blocks exposed MCP API keys and hidden Unicode prompt injections, and flags unpinned MCP packages or broken paths before syncing.
 
 <p align="center">
@@ -195,6 +195,8 @@ npx @miguelass/dotai watch
 
 Before propagating files, `dotai` deterministically checks security, drift, and context health locally with zero LLM calls (producing a **`0–100` Health Score**):
 
+- **Anti-*MCPoison* integrity lockfile (`error`):** `dotai lock` stores canonical SHA-256 hashes of MCP configs and `SKILL.md` files in `.dotai/lock.json`. If anything changes upstream (e.g. after `git pull`), `audit` flags it and `dotai sync` blocks writing until approved (`dotai lock` or `--update-lock`).
+- **Live MCP Token Tax measurer (`--mcp-tokens`, `warn`):** safely probes active stdio/HTTP MCP servers (`shell: false`, strict timeout) via `tools/list` to count exposed tools and pre-prompt schema tokens (warns past >40 tools or >10,000 tokens).
 - **Hardcoded MCP secret guard (`error`)**: scans `.dotai/mcp.json` for API tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), `Authorization` headers, and URL credentials. If an active server contains a hardcoded secret, **`dotai sync` blocks writing** so credentials aren't replicated across targets (use `${ENV_VAR}` or `--allow-secrets` to override).
 - **Hidden Unicode injection guard (`error`)**: detects invisible characters (zero-width, bidi overrides `U+202E`, and Unicode Tags `U+E00xx`) used in *Rules File Backdoor* attacks across rules and `SKILL.md` (preserving legitimate ZWJ emojis) and blocks `dotai sync` unless `--allow-unsafe` is passed. Clean safely in 1 click via `dotai audit --fix`.
 - **MCP supply-chain audit (`warn`)**: flags active `stdio` servers running unpinned packages (`npx -y pkg`, `@latest`, `uvx`) or dangerous shell wrappers (`bash -c`, `cmd /c`).
@@ -231,13 +233,14 @@ Pass `--global` to any command to manage personal rules, skills, and MCP servers
 
 | Command | Description |
 | :--- | :--- |
-| `dotai ui [-g/--global] [--port <n>] [--no-open]` | Launch the local visual dashboard (`Safe Sync UI`) to audit, migrate, and sync |
+| `dotai ui [-g/--global] [--port <n>] [--no-open]` | Launch the local visual dashboard (`Safe Sync UI`) to audit, probe MCPs, lock, migrate, and sync |
+| `dotai lock [-g/--global] [--check]` | Write or verify SHA-256 hashes in `.dotai/lock.json` (anti-*MCPoison* guard) |
 | `dotai init [-g/--global] [--force]` | Create a starter `.dotai/` (or `~/.dotai/`) directory |
 | `dotai import [-g/--global] [--from <sources>] [--force]` | Import existing rules, skills, and MCP servers (optionally filtered by source tool) |
-| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe]` | Generate or update target files (blocks active MCP secrets & hidden Unicode by default) |
+| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe] [--update-lock]` | Generate or update target files (blocks secrets, hidden Unicode & lockfile drift by default) |
 | `dotai diff [-g/--global] [--target ...] [--clean]` | Show line-by-line diff of pending changes |
 | `dotai status [-g/--global] [--target ...] [--clean]` | Check which target files are `synced`, `outdated`, `missing`, `conflict`, or `orphan` |
-| `dotai audit [-g/--global] [--target ...] [--fix] [--strict] [--json]` | Audit `0-100` score, secrets, hidden Unicode, MCP supply-chain, drift & hygiene (with optional `--fix`) |
+| `dotai audit [-g/--global] [--target ...] [--mcp-tokens] [--probe-timeout <ms>] [--fix] [--strict] [--json]` | Audit `0-100` score, secrets, Unicode, lockfile, MCP `tools/list` token tax, drift & hygiene |
 | `dotai watch [-g/--global] [--target ...] [--clean]` | Watch `.dotai/` (or `~/.dotai/`) and automatically re-sync on save |
 
 ### CI Drift Check

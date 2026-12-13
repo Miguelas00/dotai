@@ -3,6 +3,15 @@ import path from 'node:path';
 import { generateFilesForTargets } from '../adapters/index.js';
 import { checkMarkdownDrift, loadPackageScripts } from '../core/drift.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
+import {
+  LOCKFILE_NAME,
+  readLockfile,
+  verifyLockfile,
+} from '../core/lockfile.js';
+import {
+  probeMcpServers,
+  type McpTokenTaxReport,
+} from '../core/mcp-probe.js';
 import { scanMcpSecrets } from '../core/secrets.js';
 import { scanMcpSupplyChain } from '../core/supply-chain.js';
 import { scanHiddenUnicode, stripHiddenUnicode } from '../core/unicode.js';
@@ -25,7 +34,10 @@ export interface AuditFinding {
     | 'hidden-unicode'
     | 'mcp-unpinned-package'
     | 'mcp-dangerous-shell'
-    | 'ignore-missing-env';
+    | 'ignore-missing-env'
+    | 'lockfile-drift'
+    | 'mcp-token-tax'
+    | 'mcp-tool-count';
   severity: AuditSeverity;
   file: string;
   target?: TargetName;
@@ -45,6 +57,8 @@ export interface AuditOptions {
   targets?: TargetName[];
   scope?: SyncScope;
   fix?: boolean;
+  mcpTokens?: boolean;
+  probeTimeoutMs?: number;
 }
 
 export interface AuditResult {
@@ -52,6 +66,7 @@ export interface AuditResult {
   budgets: TargetBudget[];
   findings: AuditFinding[];
   fixesApplied: string[];
+  mcpProbe?: McpTokenTaxReport;
   summary: {
     errors: number;
     warnings: number;
@@ -364,6 +379,36 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     });
   }
 
+  const lockfile = await readLockfile(bundle.dotaiDir);
+  if (lockfile !== null) {
+    const lockRelFile = `${DOTAI_DIR_NAME}/${LOCKFILE_NAME}`;
+    const drift = verifyLockfile(bundle, lockfile);
+    for (const item of drift) {
+      const label = item.kind === 'mcp' ? 'MCP server' : 'Skill file';
+      findings.push({
+        code: 'lockfile-drift',
+        severity: item.change === 'removed' ? 'warn' : 'error',
+        file: lockRelFile,
+        message: `${label} "${item.id}" was ${item.change} since ${lockRelFile} was last approved. Review changes and run \`dotai lock\` to approve.`,
+      });
+    }
+  }
+
+  let mcpProbe: McpTokenTaxReport | undefined;
+  if (options.mcpTokens) {
+    mcpProbe = await probeMcpServers(bundle.mcp, {
+      timeoutMs: options.probeTimeoutMs,
+    });
+    for (const w of mcpProbe.warnings) {
+      findings.push({
+        code: w.code,
+        severity: 'warn',
+        file: mcpRelFile,
+        message: w.message,
+      });
+    }
+  }
+
   if (scope === 'project') {
     const hasEnv = await fileExists(path.join(bundle.rootDir, '.env'));
     if (
@@ -533,6 +578,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     budgets,
     findings,
     fixesApplied: [],
+    ...(mcpProbe ? { mcpProbe } : {}),
     summary,
   };
 }

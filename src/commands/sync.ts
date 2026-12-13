@@ -14,6 +14,12 @@ import {
   stripMarkdownBanner,
 } from '../adapters/shared.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
+import {
+  readLockfile,
+  verifyLockfile,
+  writeLockfile,
+  type LockDriftItem,
+} from '../core/lockfile.js';
 import type { ConflictDecision, SyncConflictInfo } from '../core/prompt.js';
 import { scanMcpSecrets, type SecretFinding } from '../core/secrets.js';
 import { scanHiddenUnicode } from '../core/unicode.js';
@@ -50,6 +56,7 @@ export interface SyncOptions {
   clean?: boolean;
   allowSecrets?: boolean;
   allowUnsafe?: boolean;
+  updateLock?: boolean;
   onConflict?: ConflictPolicy;
   resolveConflict?: (info: SyncConflictInfo) => Promise<ConflictDecision>;
 }
@@ -62,6 +69,8 @@ export interface SyncResult {
   secretFindings: SecretFinding[];
   blockedByUnicode: boolean;
   unicodeFindings: UnicodeBlockedFile[];
+  blockedByLockDrift: boolean;
+  lockDrift: LockDriftItem[];
 }
 
 async function readNormalized(filePath: string): Promise<string | null> {
@@ -197,7 +206,15 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
   }
   const blockedByUnicode = unicodeFindings.length > 0 && !options.allowUnsafe;
 
-  if (shouldWrite && (blockedBySecrets || blockedByUnicode)) {
+  const lockfile = await readLockfile(bundle.dotaiDir);
+  const lockDrift = lockfile ? verifyLockfile(bundle, lockfile) : [];
+  const hasDangerousDrift = lockDrift.some(
+    (d) => d.change === 'added' || d.change === 'modified',
+  );
+  const blockedByLockDrift =
+    hasDangerousDrift && !options.updateLock && !options.allowUnsafe;
+
+  if (shouldWrite && (blockedBySecrets || blockedByUnicode || blockedByLockDrift)) {
     return {
       files: [],
       outOfSync: true,
@@ -206,6 +223,8 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       secretFindings,
       blockedByUnicode,
       unicodeFindings,
+      blockedByLockDrift,
+      lockDrift,
     };
   }
 
@@ -378,6 +397,10 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     }
   }
 
+  if (shouldWrite && options.updateLock) {
+    await writeLockfile(bundle.dotaiDir, bundle);
+  }
+
   return {
     files,
     outOfSync,
@@ -386,5 +409,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     secretFindings,
     blockedByUnicode,
     unicodeFindings,
+    blockedByLockDrift,
+    lockDrift: options.updateLock && shouldWrite ? [] : lockDrift,
   };
 }

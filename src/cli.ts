@@ -5,6 +5,7 @@ import pc from 'picocolors';
 import { runAudit } from './commands/audit.js';
 import { runImport } from './commands/import.js';
 import { runInit } from './commands/init.js';
+import { runLock } from './commands/lock.js';
 import { runSync, type ConflictPolicy } from './commands/sync.js';
 import { startUiServer } from './commands/ui.js';
 import { startWatch } from './commands/watch.js';
@@ -78,7 +79,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.8.0');
+  .version('0.9.0');
 
 program
   .command('init')
@@ -144,6 +145,11 @@ program
     'Allow writing rules/skills even if hidden Unicode characters are detected',
     false,
   )
+  .option(
+    '--update-lock',
+    'Approve MCP/skill changes and update .dotai/lock.json after sync',
+    false,
+  )
   .option('-d, --dir <path>', 'Root directory override')
   .action(
     async (opts: {
@@ -155,6 +161,7 @@ program
       onConflict?: string;
       allowSecrets: boolean;
       allowUnsafe: boolean;
+      updateLock: boolean;
       dir?: string;
     }) => {
       const { rootDir, scope } = resolveRootDir(opts);
@@ -169,12 +176,19 @@ program
         clean: opts.clean,
         allowSecrets: opts.allowSecrets,
         allowUnsafe: opts.allowUnsafe,
+        updateLock: opts.updateLock,
         onConflict,
         resolveConflict:
           onConflict === 'prompt' ? promptSyncConflict : undefined,
       });
 
-      if (!opts.dryRun && !opts.check && (result.blockedBySecrets || result.blockedByUnicode)) {
+      if (
+        !opts.dryRun &&
+        !opts.check &&
+        (result.blockedBySecrets ||
+          result.blockedByUnicode ||
+          result.blockedByLockDrift)
+      ) {
         if (result.blockedBySecrets) {
           console.error(
             pc.red(
@@ -202,7 +216,22 @@ program
             );
           }
           console.error(
-            `Run \`dotai audit --fix\` to strip invisible characters safely, or re-run with \`--allow-unsafe\`.`,
+            `Run \`dotai audit --fix\` to strip invisible characters safely, or re-run with \`--allow-unsafe\`.\n`,
+          );
+        }
+        if (result.blockedByLockDrift) {
+          console.error(
+            pc.red(
+              `Safe Sync blocked: ${result.lockDrift.length} unapproved change(s) compared to .dotai/lock.json:`,
+            ),
+          );
+          for (const d of result.lockDrift) {
+            console.error(
+              `  ${pc.red('x')} [${d.kind}] ${pc.bold(d.id)} (${d.change})`,
+            );
+          }
+          console.error(
+            `Review the changes and run \`dotai lock\` or \`dotai sync --update-lock\` to approve.`,
           );
         }
         process.exitCode = 1;
@@ -551,6 +580,8 @@ program
     false,
   )
   .option('--fix', 'Automatically apply safe fixes (strip hidden Unicode, add .env to .dotai/ignore)', false)
+  .option('--mcp-tokens', 'Probe active MCP servers (tools/list) to measure live tool-schema token tax', false)
+  .option('--probe-timeout <ms>', 'Timeout per MCP probe in milliseconds (500-30000)')
   .option('--json', 'Output audit results as JSON', false)
   .option('-d, --dir <path>', 'Root directory override')
   .action(
@@ -559,9 +590,19 @@ program
       global: boolean;
       strict: boolean;
       fix: boolean;
+      mcpTokens: boolean;
+      probeTimeout?: string;
       json: boolean;
       dir?: string;
     }) => {
+      let probeTimeoutMs: number | undefined;
+      if (opts.probeTimeout !== undefined) {
+        const parsed = Number(opts.probeTimeout);
+        if (!Number.isFinite(parsed) || parsed <= 0) {
+          throw new Error(`Invalid --probe-timeout value "${opts.probeTimeout}".`);
+        }
+        probeTimeoutMs = parsed;
+      }
       const { rootDir, scope } = resolveRootDir(opts);
       const targets = parseTargetsOption(opts.target);
       const result = await runAudit({
@@ -569,6 +610,8 @@ program
         targets,
         scope,
         fix: opts.fix,
+        mcpTokens: opts.mcpTokens,
+        probeTimeoutMs,
       });
 
       const failed = opts.strict
@@ -665,6 +708,26 @@ program
 
       console.log('');
 
+      if (result.mcpProbe) {
+        console.log(pc.bold('MCP Token Tax (tools/list)'));
+        console.log('');
+        if (result.mcpProbe.servers.length === 0) {
+          console.log(pc.dim('No active MCP servers to probe.'));
+        } else {
+          for (const srv of result.mcpProbe.servers) {
+            const statusText =
+              srv.status === 'ok'
+                ? `${pc.green('ok')}     ${srv.toolCount} tool(s)  ~${srv.estimatedTokens.toLocaleString('en-US')} tok  ${pc.dim(`(${srv.durationMs}ms)`)}`
+                : `${pc.yellow(srv.status.padEnd(6))} ${srv.error ?? ''}`;
+            console.log(`  ${pc.cyan(srv.server.padEnd(16))} ${statusText}`);
+          }
+          console.log(
+            `\nTotal MCP overhead: ${pc.bold(String(result.mcpProbe.totalTools))} tool(s), ~${pc.bold(result.mcpProbe.totalEstimatedTokens.toLocaleString('en-US'))} pre-prompt token(s)`,
+          );
+        }
+        console.log('');
+      }
+
       if (result.findings.length === 0) {
         console.log(pc.green('No issues found.'));
       } else {
@@ -707,6 +770,55 @@ program
   );
 
 program
+  .command('lock')
+  .description(
+    'Create or verify .dotai/lock.json integrity hashes for MCP servers and skills',
+  )
+  .option('-g, --global', 'Lock global ~/.dotai/ configs', false)
+  .option('--check', 'Verify lockfile integrity without updating it', false)
+  .option('-d, --dir <path>', 'Root directory override')
+  .action(
+    async (opts: { global: boolean; check: boolean; dir?: string }) => {
+      const { rootDir } = resolveRootDir(opts);
+      const result = await runLock({ rootDir, check: opts.check });
+
+      if (opts.check) {
+        if (!result.existed) {
+          console.log(
+            pc.yellow(
+              `No ${result.lockPath} found yet. Run \`dotai lock\` to create an integrity lockfile.`,
+            ),
+          );
+          process.exitCode = 1;
+          return;
+        }
+        if (result.drift.length === 0) {
+          console.log(
+            pc.green(
+              `Lockfile verified (${result.trackedServers} MCP server(s), ${result.trackedSkills} skill file(s)).`,
+            ),
+          );
+          return;
+        }
+        console.error(
+          pc.red(
+            `Lockfile drift detected (${result.drift.length} change(s) since ${result.lockPath}):`,
+          ),
+        );
+        for (const d of result.drift) {
+          console.error(`  ${pc.red('x')} [${d.kind}] ${pc.bold(d.id)} (${d.change})`);
+        }
+        process.exitCode = 1;
+        return;
+      }
+
+      console.log(
+        `${pc.green('+ locked')}  ${result.lockPath} (${result.trackedServers} MCP server(s), ${result.trackedSkills} skill file(s))`,
+      );
+    },
+  );
+
+program
   .command('ui')
   .description(
     'Launch a local visual web dashboard to inspect, audit, migrate, and sync configs',
@@ -738,7 +850,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.8.0',
+        version: '0.9.0',
       });
 
       console.log(

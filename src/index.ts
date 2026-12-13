@@ -86,3 +86,27 @@ export {
   scanMcpSupplyChain,
   type SupplyChainFinding,
 } from './core/supply-chain.js';
+export {
+  runLock,
+  type LockOptions,
+  type LockResult,
+} from './commands/lock.js';
+export {
+  LOCKFILE_NAME,
+  DotaiLockfileSchema,
+  computeCanonicalHash,
+  computeTextHash,
+  buildLockfile,
+  readLockfile,
+  writeLockfile,
+  verifyLockfile,
+  type DotaiLockfile,
+  type LockDriftItem,
+} from './core/lockfile.js';
+export {
+  probeMcpServers,
+  type McpProbeOptions,
+  type McpProbeServerResult,
+  type McpTokenTaxWarning,
+  type McpTokenTaxReport,
+} from './core/mcp-probe.js';

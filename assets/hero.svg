@@ -67,8 +67,8 @@
   <!-- Header -->
   <text x="34" y="52" class="title">dotai</text>
   <rect x="122" y="29" width="54" height="24" rx="12" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
-  <text x="149" y="45" class="pill" fill="#a5b4fc" text-anchor="middle">v0.8</text>
-  <text x="192" y="46" class="sub">Security Shield &amp; Local UI · Unicode, MCP supply-chain, ignore parity &amp; drift</text>
+  <text x="149" y="45" class="pill" fill="#a5b4fc" text-anchor="middle">v0.9</text>
+  <text x="192" y="46" class="sub">Safe Sync, Lockfile &amp; MCP Token Tax · 9 AI tools · local UI</text>
 
   <!-- Command Pill -->
   <rect x="854" y="24" width="314" height="36" rx="10" fill="#091024" stroke="#263561" stroke-width="1.2"/>

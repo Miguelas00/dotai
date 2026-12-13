@@ -11,6 +11,7 @@ import {
   type UnicodeBlockedFile,
 } from '../commands/sync.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from './loader.js';
+import { readLockfile, verifyLockfile, type LockDriftItem } from './lockfile.js';
 import { redactMcpConfig, type SecretFinding } from './secrets.js';
 import {
   GLOBAL_SUPPORTED_TARGETS,
@@ -67,6 +68,13 @@ export interface DotaiDashboardState {
   skills: DashboardSkillSummary[];
   mcp: McpConfig;
   ignorePatterns: string[];
+  lockfile: {
+    exists: boolean;
+    updatedAt: string | null;
+    trackedServers: number;
+    trackedSkills: number;
+    drift: LockDriftItem[];
+  };
   audit: AuditResult;
   sync: {
     files: DashboardSyncFileSummary[];
@@ -76,6 +84,8 @@ export interface DotaiDashboardState {
     secretFindings: SecretFinding[];
     blockedByUnicode: boolean;
     unicodeFindings: UnicodeBlockedFile[];
+    blockedByLockDrift: boolean;
+    lockDrift: LockDriftItem[];
   };
 }
 
@@ -87,6 +97,7 @@ export interface MigrationOptions {
   onConflict?: ConflictPolicy;
   allowSecrets?: boolean;
   allowUnsafe?: boolean;
+  updateLock?: boolean;
   dryRun?: boolean;
 }
 
@@ -353,6 +364,13 @@ export async function inspectDotaiState(
       skills: [],
       mcp: { servers: {} },
       ignorePatterns: [],
+      lockfile: {
+        exists: false,
+        updatedAt: null,
+        trackedServers: 0,
+        trackedSkills: 0,
+        drift: [],
+      },
       audit: {
         score: 100,
         budgets: [],
@@ -368,11 +386,15 @@ export async function inspectDotaiState(
         secretFindings: [],
         blockedByUnicode: false,
         unicodeFindings: [],
+        blockedByLockDrift: false,
+        lockDrift: [],
       },
     };
   }
 
   const bundle = await loadSourceBundle(resolvedRoot);
+  const existingLock = await readLockfile(bundle.dotaiDir);
+  const lockDrift = existingLock ? verifyLockfile(bundle, existingLock) : [];
   const audit = await runAudit({ rootDir: resolvedRoot, scope });
   const syncResult = await runSync({
     rootDir: resolvedRoot,
@@ -423,6 +445,13 @@ export async function inspectDotaiState(
     skills,
     mcp: redactMcpConfig(bundle.mcp),
     ignorePatterns: bundle.ignorePatterns,
+    lockfile: {
+      exists: existingLock !== null,
+      updatedAt: existingLock?.updatedAt ?? null,
+      trackedServers: existingLock ? Object.keys(existingLock.mcpServers).length : 0,
+      trackedSkills: existingLock ? Object.keys(existingLock.skills).length : 0,
+      drift: lockDrift,
+    },
     audit,
     sync: {
       files: syncResult.files.map((item) => ({
@@ -437,6 +466,8 @@ export async function inspectDotaiState(
       secretFindings: syncResult.secretFindings,
       blockedByUnicode: syncResult.blockedByUnicode,
       unicodeFindings: syncResult.unicodeFindings,
+      blockedByLockDrift: syncResult.blockedByLockDrift,
+      lockDrift: syncResult.lockDrift,
     },
   };
 }
@@ -468,6 +499,8 @@ export async function runMigration(
           secretFindings: [],
           blockedByUnicode: false,
           unicodeFindings: [],
+          blockedByLockDrift: false,
+          lockDrift: [],
         };
 
     return {
@@ -499,6 +532,7 @@ export async function runMigration(
     onConflict: options.onConflict ?? 'skip',
     allowSecrets: options.allowSecrets,
     allowUnsafe: options.allowUnsafe,
+    updateLock: options.updateLock,
   });
 
   return {

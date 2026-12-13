@@ -1,3 +1,4 @@
+import http from 'node:http';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -249,5 +250,116 @@ describe('dotai ui server & 1-click migration', () => {
     // Starter filesystem MCP server was enabled above with unpinned npx args, triggering 1 warn (-10)
     expect(fixJson.audit.findings.some((f) => f.code === 'mcp-unpinned-package')).toBe(true);
     expect(fixJson.audit.score).toBe(90);
+
+    // v0.9.0 endpoints: lockfile integrity guard + live MCP probe
+    const mockMcpHttp = http.createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) {
+        chunks.push(Buffer.isBuffer(c) ? c : Buffer.from(c));
+      }
+      const rpc = JSON.parse(Buffer.concat(chunks).toString('utf8')) as {
+        id?: number;
+        method?: string;
+      };
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      if (rpc.method === 'initialize') {
+        res.end(JSON.stringify({ jsonrpc: '2.0', id: rpc.id, result: {} }));
+      } else {
+        res.end(
+          JSON.stringify({
+            jsonrpc: '2.0',
+            id: rpc.id,
+            result: {
+              tools: [{ name: 'ping', description: 'Ping', inputSchema: { type: 'object' } }],
+            },
+          }),
+        );
+      }
+    });
+    await new Promise<void>((resolve) => mockMcpHttp.listen(0, '127.0.0.1', resolve));
+    const mcpAddr = mockMcpHttp.address();
+    if (!mcpAddr || typeof mcpAddr === 'string') throw new Error('Expected port');
+
+    try {
+      await fs.writeFile(
+        path.join(projectDir, '.dotai', 'mcp.json'),
+        JSON.stringify({
+          servers: {
+            localMock: { url: `http://127.0.0.1:${mcpAddr.port}/mcp` },
+          },
+        }),
+        'utf8',
+      );
+
+      const lockRes = await fetch(`${server.url}/api/lock`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Dotai-Token': server.csrfToken,
+        },
+        body: JSON.stringify({ scope: 'project' }),
+      });
+      expect(lockRes.status).toBe(200);
+
+      // Tamper MCP after lock -> /api/sync must return 409 blockedByLockDrift
+      await fs.writeFile(
+        path.join(projectDir, '.dotai', 'mcp.json'),
+        JSON.stringify({
+          servers: {
+            localMock: { url: `http://127.0.0.1:${mcpAddr.port}/tampered` },
+          },
+        }),
+        'utf8',
+      );
+      const blockedSync = await fetch(`${server.url}/api/sync`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Dotai-Token': server.csrfToken,
+        },
+        body: JSON.stringify({ scope: 'project', targets: ['claude'] }),
+      });
+      expect(blockedSync.status).toBe(409);
+      const blockedBody = (await blockedSync.json()) as { blockedByLockDrift: boolean };
+      expect(blockedBody.blockedByLockDrift).toBe(true);
+
+      // Probe active MCP server over HTTP via /api/mcp/probe
+      const probeRes = await fetch(`${server.url}/api/mcp/probe`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Dotai-Token': server.csrfToken,
+        },
+        body: JSON.stringify({ scope: 'project' }),
+      });
+      expect(probeRes.status).toBe(200);
+      const probeBody = (await probeRes.json()) as {
+        totalTools: number;
+        totalEstimatedTokens: number;
+      };
+      expect(probeBody.totalTools).toBe(1);
+      expect(probeBody.totalEstimatedTokens).toBeGreaterThan(0);
+
+      // Approve lock and sync again -> 200 OK
+      await fetch(`${server.url}/api/lock`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Dotai-Token': server.csrfToken,
+        },
+        body: JSON.stringify({ scope: 'project' }),
+      });
+      const okSync = await fetch(`${server.url}/api/sync`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Dotai-Token': server.csrfToken,
+        },
+        body: JSON.stringify({ scope: 'project', targets: ['claude'] }),
+      });
+      expect(okSync.status).toBe(200);
+    } finally {
+      await new Promise<void>((resolve) => mockMcpHttp.close(() => resolve()));
+    }
   });
 });
