@@ -67,7 +67,7 @@
   <!-- Header -->
   <text x="34" y="52" class="title">dotai</text>
   <rect x="122" y="29" width="54" height="24" rx="12" fill="#1e1b4b" stroke="#6366f1" stroke-width="1"/>
-  <text x="149" y="45" class="pill" fill="#a5b4fc" text-anchor="middle">v0.5</text>
+  <text x="149" y="45" class="pill" fill="#a5b4fc" text-anchor="middle">v0.6</text>
   <text x="192" y="46" class="sub">One .dotai/ folder → 9 AI tools · rules, skills, MCPs &amp; context audit</text>
 
   <!-- Command Pill -->
