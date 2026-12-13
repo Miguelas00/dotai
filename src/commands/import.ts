@@ -15,14 +15,17 @@ import type {
   ImportSkillConflictInfo,
 } from '../core/prompt.js';
 import {
+  GLOBAL_SUPPORTED_TARGETS,
   McpServerConfigSchema,
   SUPPORTED_TARGETS,
   type McpServerConfig,
+  type SyncScope,
 } from '../types.js';
 
 export interface ImportOptions {
   rootDir: string;
   force?: boolean;
+  scope?: SyncScope;
   resolveSkillConflict?: (
     info: ImportSkillConflictInfo,
   ) => Promise<ImportConflictDecision>;
@@ -106,6 +109,8 @@ function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
 export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const rootDir = path.resolve(options.rootDir);
   const force = Boolean(options.force);
+  const scope: SyncScope = options.scope ?? 'project';
+  const isGlobal = scope === 'global';
   const dotaiDir = path.join(rootDir, DOTAI_DIR_NAME);
   const rulesDir = path.join(dotaiDir, 'rules');
   const skillsDir = path.join(dotaiDir, 'skills');
@@ -125,7 +130,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   if (!(await readIfExists(configPath))) {
     const defaultConfig = `${JSON.stringify(
       {
-        targets: [...SUPPORTED_TARGETS],
+        targets: isGlobal ? [...GLOBAL_SUPPORTED_TARGETS] : [...SUPPORTED_TARGETS],
         rulesDir: 'rules',
         skillsDir: 'skills',
         mcpFile: 'mcp.json',
@@ -141,12 +146,14 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const ruleSources: Array<{ slug: string; raw: string; fallbackDesc: string }> =
     [];
 
-  const multiDirs = [
-    path.join(rootDir, '.cursor', 'rules'),
-    path.join(rootDir, '.agent', 'rules'),
-    path.join(rootDir, '.windsurf', 'rules'),
-    path.join(rootDir, '.clinerules'),
-  ];
+  const multiDirs = isGlobal
+    ? [path.join(rootDir, '.cursor', 'rules')]
+    : [
+        path.join(rootDir, '.cursor', 'rules'),
+        path.join(rootDir, '.agent', 'rules'),
+        path.join(rootDir, '.windsurf', 'rules'),
+        path.join(rootDir, '.clinerules'),
+      ];
   for (const dir of multiDirs) {
     try {
       const entries = await fs.readdir(dir, { withFileTypes: true });
@@ -162,18 +169,36 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     }
   }
 
-  const singleFiles: Array<{ rel: string; slug: string; desc: string }> = [
-    { rel: '.cursorrules', slug: 'cursorrules', desc: 'Imported from .cursorrules' },
-    { rel: 'CLAUDE.md', slug: 'claude', desc: 'Imported from CLAUDE.md' },
-    { rel: 'GEMINI.md', slug: 'gemini', desc: 'Imported from GEMINI.md' },
-    { rel: 'AGENTS.md', slug: 'agents', desc: 'Imported from AGENTS.md' },
-    { rel: '.rules', slug: 'zed', desc: 'Imported from .rules' },
-    {
-      rel: '.github/copilot-instructions.md',
-      slug: 'copilot',
-      desc: 'Imported from copilot-instructions.md',
-    },
-  ];
+  const singleFiles: Array<{ rel: string; slug: string; desc: string }> = isGlobal
+    ? [
+        {
+          rel: '.claude/CLAUDE.md',
+          slug: 'claude',
+          desc: 'Imported from ~/.claude/CLAUDE.md',
+        },
+        {
+          rel: '.gemini/GEMINI.md',
+          slug: 'gemini',
+          desc: 'Imported from ~/.gemini/GEMINI.md',
+        },
+        {
+          rel: '.codex/AGENTS.md',
+          slug: 'codex',
+          desc: 'Imported from ~/.codex/AGENTS.md',
+        },
+      ]
+    : [
+        { rel: '.cursorrules', slug: 'cursorrules', desc: 'Imported from .cursorrules' },
+        { rel: 'CLAUDE.md', slug: 'claude', desc: 'Imported from CLAUDE.md' },
+        { rel: 'GEMINI.md', slug: 'gemini', desc: 'Imported from GEMINI.md' },
+        { rel: 'AGENTS.md', slug: 'agents', desc: 'Imported from AGENTS.md' },
+        { rel: '.rules', slug: 'zed', desc: 'Imported from .rules' },
+        {
+          rel: '.github/copilot-instructions.md',
+          slug: 'copilot',
+          desc: 'Imported from copilot-instructions.md',
+        },
+      ];
 
   for (const item of singleFiles) {
     const raw = await readIfExists(path.join(rootDir, ...item.rel.split('/')));
@@ -203,13 +228,21 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   }
 
   // 2. Collect skills from tool skill directories with conflict detection
-  const skillRoots = [
-    '.claude/skills',
-    '.cursor/skills',
-    '.gemini/skills',
-    '.codex/skills',
-    '.agent/skills',
-  ];
+  const skillRoots = isGlobal
+    ? [
+        '.gemini/config/skills',
+        '.claude/skills',
+        '.gemini/skills',
+        '.cursor/skills',
+        '.codex/skills',
+      ]
+    : [
+        '.claude/skills',
+        '.cursor/skills',
+        '.gemini/skills',
+        '.codex/skills',
+        '.agent/skills',
+      ];
 
   const chosenSkillFiles = new Map<
     string,
@@ -312,15 +345,22 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     ? extractMcpServers(existingMcpRaw)
     : {};
 
-  const mcpSources = [
-    '.cursor/mcp.json',
-    '.mcp.json',
-    '.gemini/settings.json',
-    '.vscode/mcp.json',
-    '.agent/mcp.json',
-    '.windsurf/mcp.json',
-    '.cline/mcp.json',
-  ];
+  const mcpSources = isGlobal
+    ? [
+        '.gemini/antigravity/mcp_config.json',
+        '.claude.json',
+        '.gemini/settings.json',
+        '.cursor/mcp.json',
+      ]
+    : [
+        '.cursor/mcp.json',
+        '.mcp.json',
+        '.gemini/settings.json',
+        '.vscode/mcp.json',
+        '.agent/mcp.json',
+        '.windsurf/mcp.json',
+        '.cline/mcp.json',
+      ];
 
   for (const rel of mcpSources) {
     const raw = await readIfExists(path.join(rootDir, ...rel.split('/')));

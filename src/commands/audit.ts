@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { generateFilesForTargets } from '../adapters/index.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
-import type { TargetName } from '../types.js';
+import type { SyncScope, TargetName } from '../types.js';
 
 export type AuditSeverity = 'error' | 'warn' | 'info';
 
@@ -31,6 +31,7 @@ export interface TargetBudget {
 export interface AuditOptions {
   rootDir: string;
   targets?: TargetName[];
+  scope?: SyncScope;
 }
 
 export interface AuditResult {
@@ -49,8 +50,11 @@ const SKILL_LINE_LIMIT = 500;
 
 const COMBINED_RULE_FILES = new Set<string>([
   'CLAUDE.md',
+  '.claude/CLAUDE.md',
   'GEMINI.md',
+  '.gemini/GEMINI.md',
   'AGENTS.md',
+  '.codex/AGENTS.md',
   '.github/copilot-instructions.md',
   '.rules',
 ]);
@@ -174,6 +178,7 @@ function findOverEmphasisPhrases(markdown: string): string[] {
 }
 
 export async function runAudit(options: AuditOptions): Promise<AuditResult> {
+  const scope: SyncScope = options.scope ?? 'project';
   const bundle = await loadSourceBundle(options.rootDir);
   const selectedTargets: TargetName[] = Array.from(
     new Set(
@@ -182,7 +187,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
         : bundle.config.targets,
     ),
   );
-  const generated = generateFilesForTargets(bundle, selectedTargets);
+  const generated = generateFilesForTargets(bundle, selectedTargets, scope);
 
   const budgetMap = new Map<
     TargetName,
@@ -208,7 +213,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
     if (
       file.target === 'codex' &&
-      file.relativePath === 'AGENTS.md' &&
+      (file.relativePath === 'AGENTS.md' ||
+        file.relativePath === '.codex/AGENTS.md') &&
       bytes > CODEX_MAX_BYTES
     ) {
       findings.push({
@@ -216,7 +222,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
         severity: 'error',
         file: file.relativePath,
         target: file.target,
-        message: `AGENTS.md is ${bytes} bytes, exceeding Codex's 32 KiB (${CODEX_MAX_BYTES}-byte) project_doc_max_bytes default limit.`,
+        message: `${file.relativePath} is ${bytes} bytes, exceeding Codex's 32 KiB (${CODEX_MAX_BYTES}-byte) project_doc_max_bytes default limit.`,
       });
     }
 

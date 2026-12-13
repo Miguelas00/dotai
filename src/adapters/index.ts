@@ -1,6 +1,7 @@
 import type {
   GeneratedFile,
   SourceBundle,
+  SyncScope,
   TargetAdapter,
   TargetName,
 } from '../types.js';
@@ -41,16 +42,34 @@ export const SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
   antigravity: '.agent/skills',
 };
 
+export const GLOBAL_MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
+  cursor: '.cursor/rules',
+};
+
+export const GLOBAL_SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
+  cursor: '.cursor/skills',
+  claude: '.claude/skills',
+  gemini: '.gemini/skills',
+  codex: '.codex/skills',
+  antigravity: '.gemini/config/skills',
+};
+
 export function generateFilesForTargets(
   bundle: SourceBundle,
   targets?: TargetName[],
+  scope: SyncScope = 'project',
 ): GeneratedFile[] {
   const selected = targets && targets.length > 0 ? targets : bundle.config.targets;
   const results: GeneratedFile[] = [];
+  const seenPaths = new Set<string>();
 
   for (const targetName of selected) {
     const adapter = ADAPTERS[targetName];
-    results.push(...adapter.generate(bundle));
+    for (const file of adapter.generate(bundle, scope)) {
+      if (seenPaths.has(file.relativePath)) continue;
+      seenPaths.add(file.relativePath);
+      results.push(file);
+    }
   }
 
   return results;

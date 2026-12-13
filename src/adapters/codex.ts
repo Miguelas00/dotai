@@ -1,4 +1,9 @@
-import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
+import type {
+  GeneratedFile,
+  SourceBundle,
+  SyncScope,
+  TargetAdapter,
+} from '../types.js';
 import {
   generateSkillFiles,
   getActiveServers,
@@ -9,12 +14,13 @@ import {
 export const codexAdapter: TargetAdapter = {
   name: 'codex',
   label: 'OpenAI Codex',
-  generate(bundle: SourceBundle): GeneratedFile[] {
+  generate(bundle: SourceBundle, scope: SyncScope = 'project'): GeneratedFile[] {
     const files: GeneratedFile[] = [];
+    const isGlobal = scope === 'global';
 
     if (bundle.rules.length > 0) {
       files.push({
-        relativePath: 'AGENTS.md',
+        relativePath: isGlobal ? '.codex/AGENTS.md' : 'AGENTS.md',
         content: renderCombinedMarkdown('Agent Instructions', bundle.rules),
         target: 'codex',
         kind: 'rule',

@@ -1,11 +1,16 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { CONFIG_FILE_NAME, DOTAI_DIR_NAME } from '../core/loader.js';
-import { SUPPORTED_TARGETS } from '../types.js';
+import {
+  GLOBAL_SUPPORTED_TARGETS,
+  SUPPORTED_TARGETS,
+  type SyncScope,
+} from '../types.js';
 
 export interface InitOptions {
   rootDir: string;
   force?: boolean;
+  scope?: SyncScope;
 }
 
 export interface InitResult {
@@ -13,16 +18,20 @@ export interface InitResult {
   skipped: string[];
 }
 
-const DEFAULT_CONFIG = `${JSON.stringify(
-  {
-    targets: [...SUPPORTED_TARGETS],
-    rulesDir: 'rules',
-    skillsDir: 'skills',
-    mcpFile: 'mcp.json',
-  },
-  null,
-  2,
-)}\n`;
+function buildDefaultConfig(scope: SyncScope): string {
+  const targets =
+    scope === 'global' ? [...GLOBAL_SUPPORTED_TARGETS] : [...SUPPORTED_TARGETS];
+  return `${JSON.stringify(
+    {
+      targets,
+      rulesDir: 'rules',
+      skillsDir: 'skills',
+      mcpFile: 'mcp.json',
+    },
+    null,
+    2,
+  )}\n`;
+}
 
 const DEFAULT_RULE = `---
 description: "Project coding standards"
@@ -76,12 +85,13 @@ async function writeIfNeeded(
 export async function runInit(options: InitOptions): Promise<InitResult> {
   const rootDir = path.resolve(options.rootDir);
   const force = Boolean(options.force);
+  const scope: SyncScope = options.scope ?? 'project';
   const result: InitResult = { created: [], skipped: [] };
 
   await writeIfNeeded(
     rootDir,
     `${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}`,
-    DEFAULT_CONFIG,
+    buildDefaultConfig(scope),
     force,
     result,
   );

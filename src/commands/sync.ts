@@ -1,6 +1,8 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import {
+  GLOBAL_MULTI_RULE_DIRS,
+  GLOBAL_SKILL_TARGET_DIRS,
   MULTI_RULE_DIRS,
   SKILL_TARGET_DIRS,
   generateFilesForTargets,
@@ -12,7 +14,7 @@ import {
 } from '../adapters/shared.js';
 import { loadSourceBundle } from '../core/loader.js';
 import type { ConflictDecision, SyncConflictInfo } from '../core/prompt.js';
-import type { GeneratedFile, TargetName } from '../types.js';
+import type { GeneratedFile, SyncScope, TargetName } from '../types.js';
 
 export type FileSyncStatus =
   | 'created'
@@ -33,6 +35,7 @@ export interface SyncFileResult {
 export interface SyncOptions {
   rootDir: string;
   targets?: TargetName[];
+  scope?: SyncScope;
   dryRun?: boolean;
   check?: boolean;
   clean?: boolean;
@@ -55,11 +58,60 @@ async function readNormalized(filePath: string): Promise<string | null> {
   }
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function tryMergeJsonKey(
+  existingRaw: string,
+  generatedRaw: string,
+  key: string,
+): string | null {
+  let existingParsed: unknown;
+  let generatedParsed: unknown;
+  try {
+    existingParsed = JSON.parse(existingRaw);
+    generatedParsed = JSON.parse(generatedRaw);
+  } catch {
+    return null;
+  }
+
+  if (!isPlainObject(existingParsed) || !isPlainObject(generatedParsed)) {
+    return null;
+  }
+
+  const existingSection = isPlainObject(existingParsed[key])
+    ? existingParsed[key]
+    : {};
+  const generatedSection = isPlainObject(generatedParsed[key])
+    ? generatedParsed[key]
+    : {};
+
+  const mergedSection = Object.fromEntries(
+    Object.entries({ ...existingSection, ...generatedSection }).sort(([a], [b]) =>
+      a.localeCompare(b),
+    ),
+  );
+
+  const merged: Record<string, unknown> = {
+    ...existingParsed,
+    [key]: mergedSection,
+  };
+
+  return `${JSON.stringify(merged, null, 2)}\n`;
+}
+
 function isManagedByDotai(file: GeneratedFile, existingContent: string): boolean {
   if (file.kind === 'mcp') {
-    // JSON MCP files cannot carry comments; TOML carries a banner
     if (file.relativePath.endsWith('.toml')) {
       return existingContent.includes(GENERATED_TOML_BANNER);
+    }
+    if (file.mergeJsonKey) {
+      try {
+        return isPlainObject(JSON.parse(existingContent));
+      } catch {
+        return false;
+      }
     }
     return true;
   }
@@ -90,12 +142,13 @@ async function listFilesRecursive(
 }
 
 export async function runSync(options: SyncOptions): Promise<SyncResult> {
+  const scope: SyncScope = options.scope ?? 'project';
   const bundle = await loadSourceBundle(options.rootDir);
   const selectedTargets =
     options.targets && options.targets.length > 0
       ? options.targets
       : bundle.config.targets;
-  const generated = generateFilesForTargets(bundle, selectedTargets);
+  const generated = generateFilesForTargets(bundle, selectedTargets, scope);
   const shouldWrite = !options.dryRun && !options.check;
   let conflictPolicy: ConflictPolicy = options.onConflict ?? 'overwrite';
 
@@ -104,11 +157,20 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
   let outOfSync = false;
   let hasConflicts = false;
 
-  for (const file of generated) {
+  for (const rawFile of generated) {
+    const file: GeneratedFile = { ...rawFile };
     expectedPaths.add(file.relativePath);
     const fullPath = path.join(bundle.rootDir, ...file.relativePath.split('/'));
     const existing = await readNormalized(fullPath);
-    const nextContent = file.content.replace(/\r\n/g, '\n');
+    let nextContent = file.content.replace(/\r\n/g, '\n');
+
+    if (file.mergeJsonKey && existing !== null) {
+      const merged = tryMergeJsonKey(existing, nextContent, file.mergeJsonKey);
+      if (merged !== null) {
+        nextContent = merged;
+        file.content = merged;
+      }
+    }
 
     let status: FileSyncStatus;
     if (existing === null) {
@@ -117,7 +179,6 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     } else if (existing === nextContent) {
       status = 'unchanged';
     } else if (
-      (file.kind === 'skill' || file.kind === 'rule') &&
       !isManagedByDotai(file, existing) &&
       conflictPolicy !== 'overwrite'
     ) {
@@ -179,8 +240,12 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
   // Optional orphan cleanup for multi-file rule directories and skill directories
   if (options.clean) {
+    const ruleDirs = scope === 'global' ? GLOBAL_MULTI_RULE_DIRS : MULTI_RULE_DIRS;
+    const skillDirs =
+      scope === 'global' ? GLOBAL_SKILL_TARGET_DIRS : SKILL_TARGET_DIRS;
+
     for (const target of selectedTargets) {
-      const ruleRelDir = MULTI_RULE_DIRS[target];
+      const ruleRelDir = ruleDirs[target];
       if (ruleRelDir) {
         const absDir = path.join(bundle.rootDir, ...ruleRelDir.split('/'));
         let entries: Array<{ name: string; isFile(): boolean }>;
@@ -217,7 +282,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
         }
       }
 
-      const skillRelDir = SKILL_TARGET_DIRS[target];
+      const skillRelDir = skillDirs[target];
       if (skillRelDir) {
         const absSkillRoot = path.join(
           bundle.rootDir,

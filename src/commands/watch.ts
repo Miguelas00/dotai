@@ -1,12 +1,13 @@
 import { watch } from 'node:fs';
 import path from 'node:path';
 import { DOTAI_DIR_NAME } from '../core/loader.js';
-import type { TargetName } from '../types.js';
+import type { SyncScope, TargetName } from '../types.js';
 import { runSync, type SyncResult } from './sync.js';
 
 export interface WatchOptions {
   rootDir: string;
   targets?: TargetName[];
+  scope?: SyncScope;
   clean?: boolean;
   debounceMs?: number;
   onSync?: (result: SyncResult) => void;
@@ -36,6 +37,7 @@ export function startWatch(options: WatchOptions): WatchHandle {
       const result = await runSync({
         rootDir,
         targets: options.targets,
+        scope: options.scope,
         clean: options.clean,
       });
       options.onSync?.(result);

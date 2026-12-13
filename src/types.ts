@@ -14,6 +14,16 @@ export const SUPPORTED_TARGETS = [
 
 export type TargetName = (typeof SUPPORTED_TARGETS)[number];
 
+export type SyncScope = 'project' | 'global';
+
+export const GLOBAL_SUPPORTED_TARGETS = [
+  'cursor',
+  'claude',
+  'gemini',
+  'codex',
+  'antigravity',
+] as const satisfies readonly TargetName[];
+
 export const TargetNameSchema = z.enum(SUPPORTED_TARGETS);
 
 export const DotaiConfigSchema = z.object({
@@ -91,12 +101,14 @@ export interface GeneratedFile {
   kind: 'rule' | 'mcp' | 'skill';
   /** Optional source path relative to .dotai/ (used when importing conflicts back) */
   sourceRelativePath?: string;
+  /** Optional top-level JSON key to merge safely instead of replacing the entire file */
+  mergeJsonKey?: string;
 }
 
 export interface TargetAdapter {
   name: TargetName;
   label: string;
-  generate(bundle: SourceBundle): GeneratedFile[];
+  generate(bundle: SourceBundle, scope?: SyncScope): GeneratedFile[];
 }
 
 export function isHttpMcpServer(server: McpServerConfig): server is McpHttpServer {

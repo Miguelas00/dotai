@@ -31,16 +31,21 @@ Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot
    npx @miguelass/dotai audit     # measures token footprint and catches bloated or broken rules
    ```
 
-### Migrate from one AI tool to another in a project (e.g. Antigravity → Claude Code)
+### Migrate from one AI tool to another (per-project or user-wide with `--global`)
 
-If your project is already configured for one tool (such as `.agent/` for Antigravity or `.cursor/` for Cursor) and you want to move it to another:
+If you already configured one AI tool (for example **Antigravity**) and want to copy its rules, skills, and MCPs to another (for example **Claude Code**):
 
 ```bash
-npx @miguelass/dotai import                 # pulls existing rules, skills, and MCPs into .dotai/
-npx @miguelass/dotai sync --target claude   # generates CLAUDE.md, .claude/skills/, and .mcp.json
+# Inside a specific project:
+npx @miguelass/dotai import
+npx @miguelass/dotai sync --target claude
+
+# Or across your global user configs (~/.dotai/ -> ~/...):
+npx @miguelass/dotai import --global
+npx @miguelass/dotai sync --global --target claude
 ```
 
-*(Note: `dotai` operates per-project inside the repository directory; it does not modify global user-level tool settings.)*
+> **Works for both desktop apps and terminal CLIs:** you run `dotai` in the terminal, and the files it generates are read directly by **desktop IDEs/apps** (Antigravity, Cursor, VS Code/Copilot, Windsurf, Cline, Zed) as well as **terminal CLIs** (Claude Code, Gemini CLI, Codex).
 
 ## Live Demo: `dotai sync`
 
@@ -185,17 +190,31 @@ Run `dotai audit` to measure the size and estimated token footprint of your gene
 
 Use `--target <targets>` to check specific targets, `--json` for machine-readable output, or `--strict` in CI to exit with code `1` on warnings as well as errors (`info` hints never fail `--strict`).
 
+## Global Mode (`-g` / `--global`) & Safe JSON Merge
+
+Pass `--global` to any command to manage personal rules, skills, and MCP servers from **`~/.dotai/`** into your global user directories:
+
+| Global Target | Rules | Skills | MCP Config (safe merge) |
+| :--- | :--- | :--- | :--- |
+| **`antigravity`** | `~/.gemini/GEMINI.md` | `~/.gemini/config/skills/<name>/` | `~/.gemini/antigravity/mcp_config.json` |
+| **`claude`** | `~/.claude/CLAUDE.md` | `~/.claude/skills/<name>/` | `~/.claude.json` |
+| **`gemini`** | `~/.gemini/GEMINI.md` | `~/.gemini/skills/<name>/` | `~/.gemini/settings.json` |
+| **`codex`** | `~/.codex/AGENTS.md` | `~/.codex/skills/<name>/` | `~/.codex/config.toml` |
+| **`cursor`** | `~/.cursor/rules/<slug>.mdc` | `~/.cursor/skills/<name>/` | `~/.cursor/mcp.json` |
+
+> **Safe JSON Merge:** on shared global settings files (such as `~/.claude.json` or `~/.gemini/settings.json`), `dotai` **preserves** your existing account, theme, and personal preferences untouched and only merges the `mcpServers` key. Unmanaged `.toml` files (such as `~/.codex/config.toml`) trigger conflict protection rather than being overwritten.
+
 ## CLI Commands
 
 | Command | Description |
 | :--- | :--- |
-| `dotai init [--force]` | Create a starter `.dotai/` directory |
-| `dotai import [--force]` | Import existing rules, skills, and MCP servers into `.dotai/` |
-| `dotai sync [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...]` | Generate or update target files |
-| `dotai diff [--target ...] [--clean]` | Show line-by-line diff of pending changes |
-| `dotai status [--target ...] [--clean]` | Check which target files are `synced`, `outdated`, `missing`, `conflict`, or `orphan` |
-| `dotai audit [--target ...] [--strict] [--json]` | Audit context budgets, platform limits, skill frontmatter, and rule hygiene |
-| `dotai watch [--target ...] [--clean]` | Watch `.dotai/` and automatically re-sync on save |
+| `dotai init [-g/--global] [--force]` | Create a starter `.dotai/` (or `~/.dotai/`) directory |
+| `dotai import [-g/--global] [--force]` | Import existing rules, skills, and MCP servers |
+| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...]` | Generate or update target files |
+| `dotai diff [-g/--global] [--target ...] [--clean]` | Show line-by-line diff of pending changes |
+| `dotai status [-g/--global] [--target ...] [--clean]` | Check which target files are `synced`, `outdated`, `missing`, `conflict`, or `orphan` |
+| `dotai audit [-g/--global] [--target ...] [--strict] [--json]` | Audit context budgets, platform limits, skill frontmatter, and rule hygiene |
+| `dotai watch [-g/--global] [--target ...] [--clean]` | Watch `.dotai/` (or `~/.dotai/`) and automatically re-sync on save |
 
 ### CI Drift Check
 

@@ -31,16 +31,21 @@ Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, C
    npx @miguelass/dotai audit     # mide tokens y detecta reglas rotas o demasiado largas
    ```
 
-### Migrar de una IA a otra en un proyecto (ej. Antigravity → Claude Code)
+### Migrar de una IA a otra (por proyecto o en todo tu PC con `--global`)
 
-Si ya tienes tu proyecto configurado para una herramienta (por ejemplo `.agent/` de Antigravity o `.cursor/` de Cursor) y quieres pasarlo a otra:
+Si ya tienes configurada una IA (por ejemplo **Antigravity**) y quieres pasar tus reglas, skills y MCPs a otra (por ejemplo **Claude Code**):
 
 ```bash
-npx @miguelass/dotai import                 # recoge tus reglas, skills y MCPs actuales en .dotai/
-npx @miguelass/dotai sync --target claude   # genera CLAUDE.md, .claude/skills/ y .mcp.json
+# Dentro de un proyecto concreto:
+npx @miguelass/dotai import
+npx @miguelass/dotai sync --target claude
+
+# O a nivel global de tu usuario (~/.dotai/ -> ~/...):
+npx @miguelass/dotai import --global
+npx @miguelass/dotai sync --global --target claude
 ```
 
-*(Nota: `dotai` trabaja por proyecto dentro de la carpeta del repositorio; no modifica configuraciones globales del sistema.)*
+> **¿Sirve para apps de escritorio además de terminal?** Sí: tú ejecutas `dotai` en la terminal, pero los archivos que genera los leen directamente tanto **apps de escritorio/IDEs** (Antigravity, Cursor, VS Code/Copilot, Windsurf, Cline, Zed) como **CLIs de terminal** (Claude Code, Gemini CLI, Codex).
 
 ## Demostración real: `dotai sync`
 
@@ -185,17 +190,31 @@ Ejecuta `dotai audit` para medir el tamaño y los tokens estimados de tus config
 
 Usa `--target <destinos>` para filtrar herramientas concretas, `--json` para salida legible por máquinas o `--strict` en CI para salir con código `1` tanto en errores como en warnings (`info` nunca falla `--strict`).
 
+## Modo global (`-g` / `--global`) y merge seguro
+
+Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidores MCP personales desde **`~/.dotai/`** hacia las carpetas globales de tu usuario:
+
+| Destino global | Reglas | Skills | Configuración MCP (merge seguro) |
+| :--- | :--- | :--- | :--- |
+| **`antigravity`** | `~/.gemini/GEMINI.md` | `~/.gemini/config/skills/<nombre>/` | `~/.gemini/antigravity/mcp_config.json` |
+| **`claude`** | `~/.claude/CLAUDE.md` | `~/.claude/skills/<nombre>/` | `~/.claude.json` |
+| **`gemini`** | `~/.gemini/GEMINI.md` | `~/.gemini/skills/<nombre>/` | `~/.gemini/settings.json` |
+| **`codex`** | `~/.codex/AGENTS.md` | `~/.codex/skills/<nombre>/` | `~/.codex/config.toml` |
+| **`cursor`** | `~/.cursor/rules/<slug>.mdc` | `~/.cursor/skills/<nombre>/` | `~/.cursor/mcp.json` |
+
+> **Merge seguro en JSON:** en archivos globales compartidos (como `~/.claude.json` o `~/.gemini/settings.json`), `dotai` **conserva intactos** tu cuenta, tema y preferencias personales, y solo fusiona la sección `mcpServers`. Si un archivo `.toml` (como `~/.codex/config.toml`) no fue creado por `dotai`, te avisa antes de tocarlo.
+
 ## Comandos de la CLI
 
 | Comando | Descripción |
 | :--- | :--- |
-| `dotai init [--force]` | Crea un directorio `.dotai/` inicial |
-| `dotai import [--force]` | Importa reglas, skills y servidores MCP existentes al directorio `.dotai/` |
-| `dotai sync [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...]` | Genera o actualiza los archivos de cada herramienta |
-| `dotai diff [--target ...] [--clean]` | Muestra un diff línea a línea de los cambios pendientes |
-| `dotai status [--target ...] [--clean]` | Comprueba qué archivos están `synced`, `outdated`, `missing`, `conflict` u `orphan` |
-| `dotai audit [--target ...] [--strict] [--json]` | Audita presupuesto de contexto, límites de plataforma e higiene de reglas/skills |
-| `dotai watch [--target ...] [--clean]` | Vigila `.dotai/` y resincroniza automáticamente al guardar |
+| `dotai init [-g/--global] [--force]` | Crea un directorio `.dotai/` (o `~/.dotai/`) inicial |
+| `dotai import [-g/--global] [--force]` | Importa reglas, skills y servidores MCP existentes |
+| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...]` | Genera o actualiza los archivos de cada herramienta |
+| `dotai diff [-g/--global] [--target ...] [--clean]` | Muestra un diff línea a línea de los cambios pendientes |
+| `dotai status [-g/--global] [--target ...] [--clean]` | Comprueba qué archivos están `synced`, `outdated`, `missing`, `conflict` u `orphan` |
+| `dotai audit [-g/--global] [--target ...] [--strict] [--json]` | Audita presupuesto de contexto, límites de plataforma e higiene de reglas/skills |
+| `dotai watch [-g/--global] [--target ...] [--clean]` | Vigila `.dotai/` (o `~/.dotai/`) y resincroniza al guardar |
 
 ### Verificación en CI
 

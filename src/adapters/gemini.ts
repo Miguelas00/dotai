@@ -1,4 +1,9 @@
-import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
+import type {
+  GeneratedFile,
+  SourceBundle,
+  SyncScope,
+  TargetAdapter,
+} from '../types.js';
 import {
   generateSkillFiles,
   getActiveServers,
@@ -9,12 +14,13 @@ import {
 export const geminiAdapter: TargetAdapter = {
   name: 'gemini',
   label: 'Gemini CLI',
-  generate(bundle: SourceBundle): GeneratedFile[] {
+  generate(bundle: SourceBundle, scope: SyncScope = 'project'): GeneratedFile[] {
     const files: GeneratedFile[] = [];
+    const isGlobal = scope === 'global';
 
     if (bundle.rules.length > 0) {
       files.push({
-        relativePath: 'GEMINI.md',
+        relativePath: isGlobal ? '.gemini/GEMINI.md' : 'GEMINI.md',
         content: renderCombinedMarkdown('Project Instructions', bundle.rules),
         target: 'gemini',
         kind: 'rule',
@@ -36,6 +42,7 @@ export const geminiAdapter: TargetAdapter = {
         content: renderStandardMcpJson(bundle.mcp),
         target: 'gemini',
         kind: 'mcp',
+        ...(isGlobal ? { mergeJsonKey: 'mcpServers' } : {}),
       });
     }
 

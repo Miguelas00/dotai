@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import os from 'node:os';
 import { Command } from 'commander';
 import pc from 'picocolors';
 import { runAudit } from './commands/audit.js';
@@ -14,8 +15,18 @@ import {
 import {
   SUPPORTED_TARGETS,
   TargetNameSchema,
+  type SyncScope,
   type TargetName,
 } from './types.js';
+
+function resolveRootDir(opts: { dir?: string; global?: boolean }): {
+  rootDir: string;
+  scope: SyncScope;
+} {
+  const scope: SyncScope = opts.global ? 'global' : 'project';
+  const rootDir = opts.dir ?? (scope === 'global' ? os.homedir() : process.cwd());
+  return { rootDir, scope };
+}
 
 const CONFLICT_POLICIES: ConflictPolicy[] = [
   'prompt',
@@ -66,7 +77,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.5.6');
+  .version('0.6.0');
 
 program
   .command('init')
@@ -74,9 +85,11 @@ program
     'Initialize a .dotai/ directory with starter config, rules, and MCP file',
   )
   .option('-f, --force', 'Overwrite existing files in .dotai/', false)
-  .option('-d, --dir <path>', 'Project root directory', process.cwd())
-  .action(async (opts: { force: boolean; dir: string }) => {
-    const result = await runInit({ rootDir: opts.dir, force: opts.force });
+  .option('-g, --global', 'Use global user directory (~/.dotai/)', false)
+  .option('-d, --dir <path>', 'Root directory override')
+  .action(async (opts: { force: boolean; global: boolean; dir?: string }) => {
+    const { rootDir, scope } = resolveRootDir(opts);
+    const result = await runInit({ rootDir, force: opts.force, scope });
 
     for (const file of result.created) {
       console.log(`${pc.green('+ created')}  ${file}`);
@@ -85,10 +98,12 @@ program
       console.log(`${pc.dim('= skipped')}  ${file}`);
     }
 
+    const syncHint = scope === 'global' ? 'dotai sync --global' : 'dotai sync';
+    const dirHint = scope === 'global' ? '~/.dotai/' : '.dotai/';
     console.log('');
     console.log(
       pc.cyan(
-        'Next: edit files in .dotai/ (rules/, skills/, mcp.json) and run `dotai sync`.',
+        `Next: edit files in ${dirHint} (rules/, skills/, mcp.json) and run \`${syncHint}\`.`,
       ),
     );
   });
@@ -102,6 +117,7 @@ program
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
   )
+  .option('-g, --global', 'Sync global user configs (~/.dotai/ -> ~/...)', false)
   .option('--dry-run', 'Preview changes without writing files', false)
   .option(
     '--check',
@@ -117,21 +133,24 @@ program
     '--on-conflict <policy>',
     'How to handle unmanaged existing files: prompt, overwrite, skip, fail',
   )
-  .option('-d, --dir <path>', 'Project root directory', process.cwd())
+  .option('-d, --dir <path>', 'Root directory override')
   .action(
     async (opts: {
       target?: string;
+      global: boolean;
       dryRun: boolean;
       check: boolean;
       clean: boolean;
       onConflict?: string;
-      dir: string;
+      dir?: string;
     }) => {
+      const { rootDir, scope } = resolveRootDir(opts);
       const targets = parseTargetsOption(opts.target);
       const onConflict = parseConflictPolicy(opts.onConflict);
       const result = await runSync({
-        rootDir: opts.dir,
+        rootDir,
         targets,
+        scope,
         dryRun: opts.dryRun,
         check: opts.check,
         clean: opts.clean,
@@ -209,21 +228,30 @@ program
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
   )
+  .option('-g, --global', 'Compare global user configs (~/.dotai/ -> ~/...)', false)
   .option(
     '--clean',
     'Include orphaned dotai-generated files that would be removed',
     false,
   )
-  .option('-d, --dir <path>', 'Project root directory', process.cwd())
-  .action(async (opts: { target?: string; clean: boolean; dir: string }) => {
-    const targets = parseTargetsOption(opts.target);
-    const result = await runSync({
-      rootDir: opts.dir,
-      targets,
-      dryRun: true,
-      clean: opts.clean,
-      onConflict: 'skip',
-    });
+  .option('-d, --dir <path>', 'Root directory override')
+  .action(
+    async (opts: {
+      target?: string;
+      global: boolean;
+      clean: boolean;
+      dir?: string;
+    }) => {
+      const { rootDir, scope } = resolveRootDir(opts);
+      const targets = parseTargetsOption(opts.target);
+      const result = await runSync({
+        rootDir,
+        targets,
+        scope,
+        dryRun: true,
+        clean: opts.clean,
+        onConflict: 'skip',
+      });
 
     const changed = result.files.filter((f) => f.status !== 'unchanged');
     if (changed.length === 0) {
@@ -270,17 +298,26 @@ program
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
   )
+  .option('-g, --global', 'Check global user configs (~/.dotai/ -> ~/...)', false)
   .option('--clean', 'Include orphaned dotai-generated rule/skill files', false)
-  .option('-d, --dir <path>', 'Project root directory', process.cwd())
-  .action(async (opts: { target?: string; clean: boolean; dir: string }) => {
-    const targets = parseTargetsOption(opts.target);
-    const result = await runSync({
-      rootDir: opts.dir,
-      targets,
-      dryRun: true,
-      clean: opts.clean,
-      onConflict: 'skip',
-    });
+  .option('-d, --dir <path>', 'Root directory override')
+  .action(
+    async (opts: {
+      target?: string;
+      global: boolean;
+      clean: boolean;
+      dir?: string;
+    }) => {
+      const { rootDir, scope } = resolveRootDir(opts);
+      const targets = parseTargetsOption(opts.target);
+      const result = await runSync({
+        rootDir,
+        targets,
+        scope,
+        dryRun: true,
+        clean: opts.clean,
+        onConflict: 'skip',
+      });
 
     if (result.files.length === 0) {
       console.log(pc.yellow('No target outputs configured yet.'));
@@ -323,22 +360,33 @@ program
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
   )
+  .option('-g, --global', 'Watch global ~/.dotai/ directory', false)
   .option(
     '--clean',
     'Remove orphaned dotai-generated rule/skill files automatically',
     false,
   )
-  .option('-d, --dir <path>', 'Project root directory', process.cwd())
-  .action((opts: { target?: string; clean: boolean; dir: string }) => {
-    const targets = parseTargetsOption(opts.target);
-    console.log(
-      pc.cyan('Watching .dotai/ for changes... Press Ctrl+C to stop.\n'),
-    );
+  .option('-d, --dir <path>', 'Root directory override')
+  .action(
+    (opts: {
+      target?: string;
+      global: boolean;
+      clean: boolean;
+      dir?: string;
+    }) => {
+      const { rootDir, scope } = resolveRootDir(opts);
+      const targets = parseTargetsOption(opts.target);
+      console.log(
+        pc.cyan(
+          `Watching ${scope === 'global' ? '~/.dotai/' : '.dotai/'} for changes... Press Ctrl+C to stop.\n`,
+        ),
+      );
 
-    const handle = startWatch({
-      rootDir: opts.dir,
-      targets,
-      clean: opts.clean,
+      const handle = startWatch({
+        rootDir,
+        targets,
+        scope,
+        clean: opts.clean,
       onSync(result) {
         const time = new Date().toLocaleTimeString();
         const changed = result.files.filter((f) => f.status !== 'unchanged');
@@ -378,12 +426,15 @@ program
     'Import existing rules, skills, and MCP configs from this repository into .dotai/',
   )
   .option('-f, --force', 'Overwrite existing files/servers in .dotai/', false)
-  .option('-d, --dir <path>', 'Project root directory', process.cwd())
-  .action(async (opts: { force: boolean; dir: string }) => {
+  .option('-g, --global', 'Import global user configs into ~/.dotai/', false)
+  .option('-d, --dir <path>', 'Root directory override')
+  .action(async (opts: { force: boolean; global: boolean; dir?: string }) => {
+    const { rootDir, scope } = resolveRootDir(opts);
     const isInteractive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
     const result = await runImport({
-      rootDir: opts.dir,
+      rootDir,
       force: opts.force,
+      scope,
       resolveSkillConflict: isInteractive ? promptImportConflict : undefined,
     });
 
@@ -425,24 +476,28 @@ program
     '-t, --target <targets>',
     `Comma-separated targets (${SUPPORTED_TARGETS.join(',')})`,
   )
+  .option('-g, --global', 'Audit global user configs (~/.dotai/ -> ~/...)', false)
   .option(
     '--strict',
     'Exit with code 1 on errors or warnings (info hints do not fail --strict)',
     false,
   )
   .option('--json', 'Output audit results as JSON', false)
-  .option('-d, --dir <path>', 'Project root directory', process.cwd())
+  .option('-d, --dir <path>', 'Root directory override')
   .action(
     async (opts: {
       target?: string;
+      global: boolean;
       strict: boolean;
       json: boolean;
-      dir: string;
+      dir?: string;
     }) => {
+      const { rootDir, scope } = resolveRootDir(opts);
       const targets = parseTargetsOption(opts.target);
       const result = await runAudit({
-        rootDir: opts.dir,
+        rootDir,
         targets,
+        scope,
       });
 
       const failed = opts.strict

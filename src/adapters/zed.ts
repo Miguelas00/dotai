@@ -1,4 +1,9 @@
-import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
+import type {
+  GeneratedFile,
+  SourceBundle,
+  SyncScope,
+  TargetAdapter,
+} from '../types.js';
 import {
   getActiveServers,
   renderCombinedMarkdown,
@@ -8,7 +13,8 @@ import {
 export const zedAdapter: TargetAdapter = {
   name: 'zed',
   label: 'Zed',
-  generate(bundle: SourceBundle): GeneratedFile[] {
+  generate(bundle: SourceBundle, scope: SyncScope = 'project'): GeneratedFile[] {
+    if (scope === 'global') return [];
     const files: GeneratedFile[] = [];
 
     if (bundle.rules.length > 0) {

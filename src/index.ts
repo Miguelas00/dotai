@@ -18,6 +18,8 @@ export {
   ADAPTERS,
   MULTI_RULE_DIRS,
   SKILL_TARGET_DIRS,
+  GLOBAL_MULTI_RULE_DIRS,
+  GLOBAL_SKILL_TARGET_DIRS,
   generateFilesForTargets,
 } from './adapters/index.js';
 export { runInit, type InitOptions, type InitResult } from './commands/init.js';

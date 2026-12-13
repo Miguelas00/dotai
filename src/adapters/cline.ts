@@ -1,4 +1,9 @@
-import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
+import type {
+  GeneratedFile,
+  SourceBundle,
+  SyncScope,
+  TargetAdapter,
+} from '../types.js';
 import {
   GENERATED_MD_BANNER,
   getActiveServers,
@@ -8,7 +13,8 @@ import {
 export const clineAdapter: TargetAdapter = {
   name: 'cline',
   label: 'Cline / Roo Code',
-  generate(bundle: SourceBundle): GeneratedFile[] {
+  generate(bundle: SourceBundle, scope: SyncScope = 'project'): GeneratedFile[] {
+    if (scope === 'global') return [];
     const files: GeneratedFile[] = [];
 
     for (const rule of bundle.rules) {

@@ -1,5 +1,10 @@
 import { formatFrontmatter } from '../core/frontmatter.js';
-import type { GeneratedFile, SourceBundle, TargetAdapter } from '../types.js';
+import type {
+  GeneratedFile,
+  SourceBundle,
+  SyncScope,
+  TargetAdapter,
+} from '../types.js';
 import {
   GENERATED_MD_BANNER,
   generateSkillFiles,
@@ -10,7 +15,7 @@ import {
 export const cursorAdapter: TargetAdapter = {
   name: 'cursor',
   label: 'Cursor',
-  generate(bundle: SourceBundle): GeneratedFile[] {
+  generate(bundle: SourceBundle, scope: SyncScope = 'project'): GeneratedFile[] {
     const files: GeneratedFile[] = [];
 
     for (const rule of bundle.rules) {
@@ -52,6 +57,7 @@ export const cursorAdapter: TargetAdapter = {
         content: renderStandardMcpJson(bundle.mcp),
         target: 'cursor',
         kind: 'mcp',
+        ...(scope === 'global' ? { mergeJsonKey: 'mcpServers' } : {}),
       });
     }
 
