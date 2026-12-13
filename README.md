@@ -1,134 +1,134 @@
-# dotai
+﻿# dotai
 
 [![CI](https://github.com/Miguelas00/dotai/actions/workflows/ci.yml/badge.svg)](https://github.com/Miguelas00/dotai/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@miguelass/dotai)](https://www.npmjs.com/package/@miguelass/dotai)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20.0.0-brightgreen.svg)](https://nodejs.org/)
 
-🇪🇸 Español · 🇬🇧 [English](./README.en.md)
+🇬🇧 English · 🇪🇸 [Español](./README.es.md)
 
-**Escribe tus instrucciones de IA una sola vez y repártelas a todas tus herramientas.**
+**Write your AI project instructions once and sync them to every tool you use.**
 
-Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) lee las reglas del proyecto en archivos y formatos distintos. En lugar de mantener 5 o 9 copias a mano, `dotai` las guarda en una sola carpeta (`.dotai/`) y genera automáticamente lo que necesita cada herramienta.
+Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) looks for project rules in different files and formats. Instead of maintaining 5–9 copies by hand, `dotai` keeps everything in one `.dotai/` folder and generates the exact files each tool expects.
 
-- **Sin `dotai`:** cambias una regla y tienes que editar a mano `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agent/rules/...`, etc.
-- **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
+- **Without `dotai`:** whenever you update a rule, you manually edit `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agent/rules/...`, etc.
+- **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.9.1-dark" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.9.1-dark" alt="dotai architecture: one .dotai folder synced to 9 AI tools with local UI, Safe Sync, and drift audit" width="100%">
 </p>
 
-## La forma más fácil (sin memorizar comandos): `dotai ui`
+## Easiest way (zero commands to memorize): `dotai ui`
 
-Si no quieres recordar subcomandos ni flags, abre el panel visual local en tu navegador:
+Skip memorizing flags and open the local visual dashboard in your browser:
 
 ```bash
-npx @miguelass/dotai ui            # para el proyecto actual
-npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dotai/)
+npx @miguelass/dotai ui            # current project workspace
+npx @miguelass/dotai ui --global   # global user configs across your PC (~/.dotai/)
 ```
 
-- **Autodetecta** qué IAs tienes configuradas (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`...).
-- **Migra en 1 clic** de una IA a otra (reglas, skills y MCPs) con vista previa de cambios (`diff`).
-- **Control interactivo:** activa/desactiva servidores MCP en 1 clic, **mide su coste real en tokens (`tools/list`)**, edita reglas al instante, bloquea hashes en `.dotai/lock.json` y aplica **Auto-Fix**.
-- **Semáforo Safe Sync (`0–100`):** bloquea API keys expuestas e inyecciones de Unicode oculto, y señala MCPs sin versión fijada o rutas rotas antes de sincronizar.
+- **Auto-detects** which AI tools are configured on your machine (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`...).
+- **1-Click Migration** from one AI tool to another (rules, skills, and MCP servers) with live diff preview.
+- **Interactive controls:** toggle MCP servers ON/OFF in 1 click, **measure live MCP token tax (`tools/list`)**, quick-edit rules, lock integrity hashes in `.dotai/lock.json`, and run **Auto-Fix**.
+- **Safe Sync Health Score (`0–100`):** blocks exposed MCP API keys and hidden Unicode prompt injections, and flags unpinned MCP packages or broken paths before syncing.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.9.1-dark" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.9.1-dark" alt="dotai ui local web dashboard showing Safe Sync health score, secret blocking, 1-click migration, and drift audit" width="100%">
 </p>
 
-## Cómo funciona en 3 pasos (desde terminal)
+## How it works in 3 steps (CLI)
 
-1. **Crea o importa `.dotai/`** en la raíz de tu proyecto:
+1. **Create or import `.dotai/`** at the root of your project:
    ```bash
-   npx @miguelass/dotai init      # proyecto nuevo (o `import` si ya tienes reglas/MCPs)
+   npx @miguelass/dotai init      # new project (or `import` if you already have rules/MCPs)
    ```
-2. **Edita una sola vez** tus reglas (`.dotai/rules/`), skills (`.dotai/skills/`) y servidores MCP (`.dotai/mcp.json`).
-3. **Sincroniza y audita** todas tus herramientas con Safe Sync:
+2. **Edit once** inside `.dotai/rules/`, `.dotai/skills/`, and `.dotai/mcp.json`.
+3. **Sync and audit** all your AI tools with Safe Sync:
    ```bash
-   npx @miguelass/dotai sync      # genera archivos y bloquea si detecta secretos en MCPs
-   npx @miguelass/dotai audit     # puntuación 0-100, tokens, secretos y rutas/scripts rotos
+   npx @miguelass/dotai sync      # generates tool files and blocks accidental MCP secret leaks
+   npx @miguelass/dotai audit     # 0-100 health score, token budgets, secrets & broken paths
    ```
 
-### Migrar de una IA a otra (por proyecto o en todo tu PC con `--global`)
+### Migrate from one AI tool to another (per-project or user-wide with `--global`)
 
-Si ya tienes configurada una IA (por ejemplo **Antigravity**) y quieres pasar tus reglas, skills y MCPs a otra (por ejemplo **Claude Code**):
+If you already configured one AI tool (for example **Antigravity**) and want to copy its rules, skills, and MCPs to another (for example **Claude Code**):
 
 ```bash
-# Desde un proyecto (puedes filtrar origen con --from):
+# Inside a project (optionally filter source tools with --from):
 npx @miguelass/dotai import --from antigravity
 npx @miguelass/dotai sync --target claude
 
-# O a nivel global de tu usuario (~/.dotai/ -> ~/...):
+# Or across your global user configs (~/.dotai/ -> ~/...):
 npx @miguelass/dotai import --global --from antigravity
 npx @miguelass/dotai sync --global --target claude
 ```
 
-> **¿Sirve para apps de escritorio además de terminal?** Sí: tú ejecutas `dotai` en la terminal, pero los archivos que genera los leen directamente tanto **apps de escritorio/IDEs** (Antigravity, Cursor, VS Code/Copilot, Windsurf, Cline, Zed) como **CLIs de terminal** (Claude Code, Gemini CLI, Codex).
+> **Works for both desktop apps and terminal CLIs:** you run `dotai` in the terminal, and the files it generates are read directly by **desktop IDEs/apps** (Antigravity, Cursor, VS Code/Copilot, Windsurf, Cline, Zed) as well as **terminal CLIs** (Claude Code, Gemini CLI, Codex).
 
-## Demostración real: `dotai sync`
+## Live Demo: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.9.1-dark" alt="Salida real de dotai sync creando reglas y skills en 9 herramientas de IA" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.9.1-dark" alt="dotai sync terminal output across 9 AI tools" width="100%">
 </p>
 
-## Herramientas soportadas (9 destinos)
+## Supported Tools (9 Targets)
 
-| Destino | Reglas | Skills | Configuración MCP |
+| Target | Rules Output | Skills Output | MCP Config Output |
 | :--- | :--- | :--- | :--- |
-| **`cursor`** | `.cursor/rules/<slug>.mdc` | `.cursor/skills/<nombre>/` | `.cursor/mcp.json` |
-| **`claude`** | `CLAUDE.md` | `.claude/skills/<nombre>/` | `.mcp.json` |
-| **`gemini`** | `GEMINI.md` | `.gemini/skills/<nombre>/` | `.gemini/settings.json` |
+| **`cursor`** | `.cursor/rules/<slug>.mdc` | `.cursor/skills/<name>/` | `.cursor/mcp.json` |
+| **`claude`** | `CLAUDE.md` | `.claude/skills/<name>/` | `.mcp.json` |
+| **`gemini`** | `GEMINI.md` | `.gemini/skills/<name>/` | `.gemini/settings.json` |
 | **`copilot`** | `.github/copilot-instructions.md` | — | `.vscode/mcp.json` |
-| **`codex`** | `AGENTS.md` | `.codex/skills/<nombre>/` | `.codex/config.toml` |
-| **`antigravity`** | `.agent/rules/<slug>.md` | `.agent/skills/<nombre>/` | `.agent/mcp.json` |
+| **`codex`** | `AGENTS.md` | `.codex/skills/<name>/` | `.codex/config.toml` |
+| **`antigravity`** | `.agent/rules/<slug>.md` | `.agent/skills/<name>/` | `.agent/mcp.json` |
 | **`windsurf`** | `.windsurf/rules/<slug>.md` | — | `.windsurf/mcp.json` |
 | **`cline`** | `.clinerules/<slug>.md` | — | `.cline/mcp.json` |
 | **`zed`** | `.rules` | — | `.zed/settings.json` |
 
-> Si existe `.dotai/ignore`, `dotai sync` también mantiene sincronizados `.cursorignore` (`cursor`), `.clineignore` (`cline`) y `.codeiumignore` (`windsurf`).
+> When `.dotai/ignore` exists, `dotai sync` also keeps `.cursorignore` (`cursor`), `.clineignore` (`cline`), and `.codeiumignore` (`windsurf`) in sync.
 
-## Detección inteligente de conflictos
+## Smart Conflict Detection
 
-Si una regla o skill ya existe en la carpeta de una herramienta (por ejemplo `.claude/skills/deploy/SKILL.md`) y **no** fue generada por `dotai`, `dotai sync` **te avisa en lugar de sobrescribirla en silencio** y te pregunta qué hacer:
+If a rule or skill already exists in a tool directory (for example, `.claude/skills/deploy/SKILL.md`) and was **not** generated by `dotai`, `dotai sync` will **warn you instead of silently overwriting it** and ask what you want to do:
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-conflict.svg?v=0.9.1-dark" alt="Protección interactiva de conflictos en dotai sync" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-conflict.svg?v=0.9.1-dark" alt="dotai sync interactive conflict protection terminal output" width="100%">
 </p>
 
-Al ejecutar `dotai import`, si una misma skill existe en dos herramientas distintas con contenido diferente (por ejemplo `.claude/skills/` y `.cursor/skills/`), `dotai` también te pregunta qué versión quieres conservar.
+During `dotai import`, if the same skill exists in two different tools with different content (e.g. `.claude/skills/` and `.cursor/skills/`), `dotai` also prompts you to pick which version to keep.
 
-Para scripts no interactivos o CI, usa `--on-conflict overwrite|skip|fail`.
+For non-interactive scripts or CI, use `--on-conflict overwrite|skip|fail`.
 
-## Inicio rápido
+## Quick Start
 
-### 1. Inicializa `.dotai/`
+### 1. Initialize `.dotai/`
 
 ```bash
 npx @miguelass/dotai init
 ```
 
-O importa automáticamente tus reglas, skills y configuraciones MCP actuales (`CLAUDE.md`, `GEMINI.md`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/mcp.json`, etc.):
+Or import existing rules, skills, and MCP configs (`CLAUDE.md`, `GEMINI.md`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/mcp.json`, etc.) automatically:
 
 ```bash
 npx @miguelass/dotai import
 ```
 
-### 2. Edita tu fuente única de verdad
+### 2. Edit your single source of truth
 
 ```text
 .dotai/
-├── config.json                 # Destinos habilitados y rutas
-├── mcp.json                    # Servidores MCP canónicos (stdio y HTTP)
-├── ignore                      # Exclusiones compartidas (opcional: .cursorignore/.clineignore/.codeiumignore)
-├── lock.json                   # Hashes SHA-256 de integridad (opcional, generado con `dotai lock`)
+├── config.json                 # Enabled targets and paths
+├── mcp.json                    # Canonical MCP servers (stdio & HTTP)
+├── ignore                      # Shared context exclusions (optional: .cursorignore/.clineignore/.codeiumignore)
+├── lock.json                   # SHA-256 integrity hashes (optional, created by `dotai lock`)
 ├── rules/
-│   └── general.md              # Reglas en Markdown con frontmatter opcional
+│   └── general.md              # Markdown rules with optional frontmatter
 └── skills/
     └── code-review/
-        └── SKILL.md            # Skills portables (preserva el frontmatter)
+        └── SKILL.md            # Portable agent skills (frontmatter preserved)
 ```
 
-Ejemplo de regla (`.dotai/rules/typescript.md`):
+Example rule (`.dotai/rules/typescript.md`):
 
 ```markdown
 ---
@@ -143,7 +143,7 @@ alwaysApply: false
 - Validate external inputs with Zod.
 ```
 
-Ejemplo de skill (`.dotai/skills/code-review/SKILL.md`):
+Example skill (`.dotai/skills/code-review/SKILL.md`):
 
 ```markdown
 ---
@@ -157,7 +157,7 @@ description: Review pull requests for correctness, edge cases, and tests
 - Ensure new behavior is covered by automated tests.
 ```
 
-Ejemplo de configuración MCP (`.dotai/mcp.json`):
+Example MCP config (`.dotai/mcp.json`):
 
 ```json
 {
@@ -176,92 +176,92 @@ Ejemplo de configuración MCP (`.dotai/mcp.json`):
 }
 ```
 
-### 3. Sincroniza, compara, vigila y audita
+### 3. Sync, Diff, Watch, and Audit
 
 ```bash
-# Genera o actualiza todos los destinos configurados (pregunta si hay conflictos)
+# Generate / update all configured targets (prompts on conflicts)
 npx @miguelass/dotai sync
 
-# Previsualiza cambios línea a línea antes de escribir
+# Preview exact line-by-line changes first
 npx @miguelass/dotai diff
 
-# Audita presupuesto de contexto, límites de plataforma e higiene de reglas
+# Audit context budgets, platform limits, and rule hygiene
 npx @miguelass/dotai audit
 
-# Elimina archivos huérfanos generados por dotai sin tocar archivos manuales
+# Remove orphaned dotai-generated rule/skill files safely (preserves manual files)
 npx @miguelass/dotai sync --clean
 
-# Sincroniza automáticamente cada vez que guardas dentro de .dotai/
+# Auto-sync on every save inside .dotai/
 npx @miguelass/dotai watch
 ```
 
-## Safe Sync y Auditoría (`dotai audit` y `dotai sync`)
+## Safe Sync & Context Audit (`dotai audit` and `dotai sync`)
 
-Antes de propagar tus archivos, `dotai` audita salud, seguridad y coherencia sin usar LLMs ni enviar nada fuera de tu PC (calculando una **puntuación `0–100`**):
+Before propagating files, `dotai` deterministically checks security, drift, and context health locally with zero LLM calls (producing a **`0–100` Health Score**):
 
-- **Lockfile de integridad anti-*MCPoison* (`error`):** `dotai lock` guarda hashes SHA-256 canónicos de tus MCPs y `SKILL.md` en `.dotai/lock.json`. Si algo cambia tras un `git pull` o actualización externa, `audit` avisa y `dotai sync` bloquea la escritura hasta que apruebes (`dotai lock` o `--update-lock`).
-- **Medidor real de *MCP Token Tax* (`--mcp-tokens`, `warn`):** consulta de forma segura (`shell: false`, con timeout) el método `tools/list` de tus servidores MCP activos para medir cuántas herramientas y tokens exactos inyectan antes del primer prompt (avisa si superas 40 herramientas o 10.000 tokens).
-- **Bloqueo automático de secretos en MCPs (`error`)**: escanea `.dotai/mcp.json` en busca de tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), cabeceras `Authorization` o credenciales en URLs. Si hay un secreto real en un servidor activo, **`dotai sync` bloquea la escritura** para que no lo repliques en múltiples carpetas (usa `${ENV_VAR}` o `--allow-secrets` si es intencional).
-- **Detección y bloqueo de Unicode oculto (`error`)**: detecta caracteres invisibles (zero-width, bidi overrides `U+202E` y Unicode Tags `U+E00xx`) usados en ataques *Rules File Backdoor* sobre reglas o `SKILL.md` (respeta emojis ZWJ legítimos) y bloquea `dotai sync` salvo `--allow-unsafe`. Límpialos en 1 clic con `dotai audit --fix`.
-- **Auditoría supply-chain en MCPs (`warn`)**: alerta sobre servidores activos con paquetes sin versión fijada (`npx -y pkg`, `@latest`, `uvx`) o wrappers de shell (`bash -c`, `cmd /c`).
-- **Paridad de `.dotai/ignore` y protección `.env` (`warn`)**: sincroniza `.dotai/ignore` hacia `.cursorignore`, `.clineignore` y `.codeiumignore`, y avisa si existe `.env` sin excluir (añadible automáticamente con `--fix`). *Nota: los archivos ignore filtran contexto de IA y no sustituyen al sandbox del sistema operativo.*
-- **Rutas y scripts rotos (`warn`)**: comprueba de forma determinista si las rutas de archivos (p. ej. `src/legacy/auth.ts`) o scripts (`npm run ...`) citados en tus reglas o `SKILL.md` realmente existen en el proyecto.
-- **Límite de 32 KiB en Codex (`error`)**: avisa si `AGENTS.md` supera el tope por defecto de 32 KiB (`32.768` bytes) de `project_doc_max_bytes`.
-- **Límite de líneas por destino (`warn`)**: avisa si los archivos combinados (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) superan las 200 líneas.
-- **Límite de líneas en skills (`warn`)**: avisa si un `SKILL.md` supera las 500 líneas.
-- **Frontmatter de skills y reglas vacías (`warn`)**: detecta archivos `SKILL.md` sin `name` o `description` en su frontmatter YAML, y archivos de reglas vacíos.
-- **Impuesto de contexto `alwaysApply` (`warn`)**: avisa si tienes 3 o más reglas y todas usan `alwaysApply: true` sin `globs`.
-- **Avisos de sobre-énfasis (`info`)**: señala frases en mayúsculas (`CRITICAL:`, `IMPORTANT:`, `YOU MUST`, `MUST ALWAYS`, `NEVER EVER`) en prosa, ignorando bloques de código, código en línea, acrónimos y variables de entorno.
+- **Anti-*MCPoison* integrity lockfile (`error`):** `dotai lock` stores canonical SHA-256 hashes of MCP configs and `SKILL.md` files in `.dotai/lock.json`. If anything changes upstream (e.g. after `git pull`), `audit` flags it and `dotai sync` blocks writing until approved (`dotai lock` or `--update-lock`).
+- **Live MCP Token Tax measurer (`--mcp-tokens`, `warn`):** safely probes active stdio/HTTP MCP servers (`shell: false`, strict timeout) via `tools/list` to count exposed tools and pre-prompt schema tokens (warns past >40 tools or >10,000 tokens).
+- **Hardcoded MCP secret guard (`error`)**: scans `.dotai/mcp.json` for API tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), `Authorization` headers, and URL credentials. If an active server contains a hardcoded secret, **`dotai sync` blocks writing** so credentials aren't replicated across targets (use `${ENV_VAR}` or `--allow-secrets` to override).
+- **Hidden Unicode injection guard (`error`)**: detects invisible characters (zero-width, bidi overrides `U+202E`, and Unicode Tags `U+E00xx`) used in *Rules File Backdoor* attacks across rules and `SKILL.md` (preserving legitimate ZWJ emojis) and blocks `dotai sync` unless `--allow-unsafe` is passed. Clean safely in 1 click via `dotai audit --fix`.
+- **MCP supply-chain audit (`warn`)**: flags active `stdio` servers running unpinned packages (`npx -y pkg`, `@latest`, `uvx`) or dangerous shell wrappers (`bash -c`, `cmd /c`).
+- **`.dotai/ignore` parity & `.env` protection (`warn`)**: syncs `.dotai/ignore` to `.cursorignore`, `.clineignore`, and `.codeiumignore`, and warns when `.env` exists without exclusion (auto-fixable with `--fix`). *Note: ignore files filter AI context and do not replace OS sandboxing.*
+- **Broken repo paths & scripts (`warn`)**: verifies that backticked project paths (e.g. `src/legacy/auth.ts`) and `npm/pnpm/yarn run <script>` commands referenced in rules or `SKILL.md` files actually exist.
+- **Codex 32 KiB limit (`error`)**: flags `AGENTS.md` when it exceeds Codex's 32 KiB (`32,768` bytes) `project_doc_max_bytes` default.
+- **Target line limit (`warn`)**: flags combined rule files (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) exceeding 200 lines.
+- **Skill line limit (`warn`)**: flags source `SKILL.md` files exceeding 500 lines.
+- **Skill frontmatter & empty rules (`warn`)**: flags `SKILL.md` files missing `name` or `description` YAML frontmatter, as well as empty rule files.
+- **`alwaysApply` context tax (`warn`)**: flags projects with 3 or more rules that all set `alwaysApply: true` without `globs` scoping.
+- **Over-emphasis hints (`info`)**: notes shouting phrases (`CRITICAL:`, `IMPORTANT:`, `YOU MUST`, `MUST ALWAYS`, `NEVER EVER`) in prose while ignoring code blocks, inline code, acronyms, and environment variables.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-audit.svg?v=0.9.1-dark" alt="Salida real de dotai audit con tabla de presupuesto de contexto y avisos" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-audit.svg?v=0.9.1-dark" alt="dotai audit context budget table and hygiene findings" width="100%">
 </p>
 
-Usa `--target <destinos>` para filtrar herramientas concretas, `--json` para salida legible por máquinas o `--strict` en CI para salir con código `1` tanto en errores como en warnings (`info` nunca falla `--strict`).
+Use `--target <targets>` to check specific targets, `--json` for machine-readable output, or `--strict` in CI to exit with code `1` on warnings as well as errors (`info` hints never fail `--strict`).
 
-## Modo global (`-g` / `--global`) y merge seguro
+## Global Mode (`-g` / `--global`) & Safe JSON Merge
 
-Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidores MCP personales desde **`~/.dotai/`** hacia las carpetas globales de tu usuario:
+Pass `--global` to any command to manage personal rules, skills, and MCP servers from **`~/.dotai/`** into your global user directories:
 
-| Destino global | Reglas | Skills | Configuración MCP (merge seguro) |
+| Global Target | Rules | Skills | MCP Config (safe merge) |
 | :--- | :--- | :--- | :--- |
-| **`antigravity`** | `~/.gemini/GEMINI.md` | `~/.gemini/config/skills/<nombre>/` | `~/.gemini/antigravity/mcp_config.json` |
-| **`claude`** | `~/.claude/CLAUDE.md` | `~/.claude/skills/<nombre>/` | `~/.claude.json` |
-| **`gemini`** | `~/.gemini/GEMINI.md` | `~/.gemini/skills/<nombre>/` | `~/.gemini/settings.json` |
-| **`codex`** | `~/.codex/AGENTS.md` | `~/.codex/skills/<nombre>/` | `~/.codex/config.toml` |
-| **`cursor`** | `~/.cursor/rules/<slug>.mdc` | `~/.cursor/skills/<nombre>/` | `~/.cursor/mcp.json` |
+| **`antigravity`** | `~/.gemini/GEMINI.md` | `~/.gemini/config/skills/<name>/` | `~/.gemini/antigravity/mcp_config.json` |
+| **`claude`** | `~/.claude/CLAUDE.md` | `~/.claude/skills/<name>/` | `~/.claude.json` |
+| **`gemini`** | `~/.gemini/GEMINI.md` | `~/.gemini/skills/<name>/` | `~/.gemini/settings.json` |
+| **`codex`** | `~/.codex/AGENTS.md` | `~/.codex/skills/<name>/` | `~/.codex/config.toml` |
+| **`cursor`** | `~/.cursor/rules/<slug>.mdc` | `~/.cursor/skills/<name>/` | `~/.cursor/mcp.json` |
 
-> **Merge seguro en JSON:** en archivos globales compartidos (como `~/.claude.json` o `~/.gemini/settings.json`), `dotai` **conserva intactos** tu cuenta, tema y preferencias personales, y solo fusiona la sección `mcpServers`. Si un archivo `.toml` (como `~/.codex/config.toml`) no fue creado por `dotai`, te avisa antes de tocarlo.
+> **Safe JSON Merge:** on shared global settings files (such as `~/.claude.json` or `~/.gemini/settings.json`), `dotai` **preserves** your existing account, theme, and personal preferences untouched and only merges the `mcpServers` key. Unmanaged `.toml` files (such as `~/.codex/config.toml`) trigger conflict protection rather than being overwritten.
 
-## Comandos de la CLI
+## CLI Commands
 
-| Comando | Descripción |
+| Command | Description |
 | :--- | :--- |
-| `dotai ui [-g/--global] [--port <n>] [--no-open]` | Abre el panel visual local (`Safe Sync UI`) para auditar, medir MCPs, aprobar lockfile, migrar y sincronizar |
-| `dotai lock [-g/--global] [--check]` | Genera o verifica los hashes SHA-256 de `.dotai/lock.json` (anti-*MCPoison*) |
-| `dotai init [-g/--global] [--force]` | Crea un directorio `.dotai/` (o `~/.dotai/`) inicial |
-| `dotai import [-g/--global] [--from <orígenes>] [--force]` | Importa reglas, skills y servidores MCP existentes (todos o filtrados por origen) |
-| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe] [--update-lock]` | Genera o actualiza los archivos de cada herramienta (bloquea secretos MCP, Unicode oculto y drift de lockfile) |
-| `dotai diff [-g/--global] [--target ...] [--clean]` | Muestra un diff línea a línea de los cambios pendientes |
-| `dotai status [-g/--global] [--target ...] [--clean]` | Comprueba qué archivos están `synced`, `outdated`, `missing`, `conflict` u `orphan` |
-| `dotai audit [-g/--global] [--target ...] [--mcp-tokens] [--probe-timeout <ms>] [--fix] [--strict] [--json]` | Audita puntuación `0-100`, secretos, Unicode, lockfile, coste MCP (`tools/list`), rutas/scripts e higiene |
-| `dotai watch [-g/--global] [--target ...] [--clean]` | Vigila `.dotai/` (o `~/.dotai/`) y resincroniza al guardar |
+| `dotai ui [-g/--global] [--port <n>] [--no-open]` | Launch the local visual dashboard (`Safe Sync UI`) to audit, probe MCPs, lock, migrate, and sync |
+| `dotai lock [-g/--global] [--check]` | Write or verify SHA-256 hashes in `.dotai/lock.json` (anti-*MCPoison* guard) |
+| `dotai init [-g/--global] [--force]` | Create a starter `.dotai/` (or `~/.dotai/`) directory |
+| `dotai import [-g/--global] [--from <sources>] [--force]` | Import existing rules, skills, and MCP servers (optionally filtered by source tool) |
+| `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe] [--update-lock]` | Generate or update target files (blocks secrets, hidden Unicode & lockfile drift by default) |
+| `dotai diff [-g/--global] [--target ...] [--clean]` | Show line-by-line diff of pending changes |
+| `dotai status [-g/--global] [--target ...] [--clean]` | Check which target files are `synced`, `outdated`, `missing`, `conflict`, or `orphan` |
+| `dotai audit [-g/--global] [--target ...] [--mcp-tokens] [--probe-timeout <ms>] [--fix] [--strict] [--json]` | Audit `0-100` score, secrets, Unicode, lockfile, MCP `tools/list` token tax, drift & hygiene |
+| `dotai watch [-g/--global] [--target ...] [--clean]` | Watch `.dotai/` (or `~/.dotai/`) and automatically re-sync on save |
 
-### Verificación en CI
+### CI Drift Check
 
-Añade `--check` a tu workflow de CI para asegurarte de que los archivos generados nunca queden desactualizados respecto a `.dotai/`:
+Add `--check` to your CI workflow so generated tool configs never drift out of sync with `.dotai/`:
 
 ```bash
 npx @miguelass/dotai sync --check --clean
 ```
 
-Sale con código `1` si falta algún archivo, está desactualizado, tiene conflictos o queda huérfano.
+Exits with code `1` if any target file is missing, outdated, conflicted, or orphaned.
 
-## Publicación automática en npm
+## Automated npm Publishing
 
-Este repositorio incluye [`.github/workflows/publish.yml`](./.github/workflows/publish.yml), que ejecuta `typecheck`, tests, compilación, `sync --check --clean` y `npm publish --provenance --access public` mediante **OIDC Trusted Publishing** cada vez que se publica una Release en GitHub.
+This repository includes [`.github/workflows/publish.yml`](./.github/workflows/publish.yml), which automatically runs typecheck, tests, build, `sync --check --clean`, and `npm publish --provenance --access public` via OIDC Trusted Publishing whenever a GitHub Release is published.
 
-## Desarrollo local
+## Local Development
 
 ```bash
 git clone https://github.com/Miguelas00/dotai.git
@@ -273,6 +273,6 @@ npm run build
 node dist/cli.js --help
 ```
 
-## Licencia
+## License
 
 [MIT](./LICENSE)
