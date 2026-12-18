@@ -38,7 +38,8 @@ export type AuditFindingCode =
   | 'ignore-missing-env'
   | 'lockfile-drift'
   | 'mcp-token-tax'
-  | 'mcp-tool-count';
+  | 'mcp-tool-count'
+  | 'inactive-target-filter';
 
 export interface AuditFinding {
   code: AuditFindingCode;
@@ -642,6 +643,34 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
         }
       }
     }
+  }
+
+  const activeTargets = new Set(bundle.config.targets);
+  const filtered: Array<{ file: string; targets?: TargetName[]; exclude?: TargetName[] }> = [
+    ...bundle.rules.map((rule) => ({
+      file: `${DOTAI_DIR_NAME}/${rulesDir}/${path.basename(rule.filePath)}`,
+      targets: rule.targets,
+      exclude: rule.exclude,
+    })),
+    ...bundle.skills.map((skill) => ({
+      file: `${DOTAI_DIR_NAME}/${skillsDir}/${path.basename(skill.dirPath)}/SKILL.md`,
+      targets: skill.targets,
+      exclude: skill.exclude,
+    })),
+  ];
+  for (const { file, targets, exclude } of filtered) {
+    const names = [...(targets ?? []), ...(exclude ?? [])];
+    const inactive = names.filter((name) => !activeTargets.has(name));
+    if (inactive.length === 0) continue;
+    const generatesNowhere = targets !== undefined && inactive.length === targets.length;
+    findings.push({
+      code: 'inactive-target-filter',
+      severity: 'info',
+      file,
+      message: generatesNowhere
+        ? `"targets" only names target(s) not enabled in config.json (${inactive.join(', ')}), so this file is not generated for any enabled target.`
+        : `targets/exclude names target(s) not enabled in config.json: ${inactive.join(', ')}. That part of the filter has no effect.`,
+    });
   }
 
   const summary = {

@@ -57,7 +57,16 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.9.5');
+  .version('0.10.0');
+
+function printLegacyHint(legacyOrphans: string[]): void {
+  if (legacyOrphans.length === 0) return;
+  console.log(
+    pc.yellow(
+      `\nFound ${legacyOrphans.length} legacy dotai file(s) in .agent/. Run \`dotai sync --clean\` to remove them.`,
+    ),
+  );
+}
 
 program
   .command('init')
@@ -274,6 +283,7 @@ program
           `\n${pc.green('Done:')} ${changedCount} file(s) changed, ${result.files.length - changedCount - conflictCount} unchanged${suffix}.`,
         );
       }
+      printLegacyHint(result.legacyOrphans);
     },
   );
 
@@ -422,6 +432,7 @@ program
     } else {
       console.log(`\n${pc.green('Everything is in sync.')}`);
     }
+    printLegacyHint(result.legacyOrphans);
   });
 
 program
@@ -899,7 +910,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.9.5',
+        version: '0.10.0',
       });
 
       console.log(

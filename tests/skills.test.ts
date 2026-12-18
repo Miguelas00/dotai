@@ -48,7 +48,7 @@ describe('skills sync and conflict handling', () => {
       '.claude/skills/code-review/SKILL.md',
       '.gemini/skills/code-review/SKILL.md',
       '.codex/skills/code-review/SKILL.md',
-      '.agent/skills/code-review/SKILL.md',
+      '.agents/skills/code-review/SKILL.md',
     ]);
 
     const claudeSkill = await fs.readFile(
@@ -173,5 +173,65 @@ describe('skills sync and conflict handling', () => {
       .map((f) => f.file.relativePath);
     expect(deleted).toEqual(['.claude/skills/temp-skill/SKILL.md']);
     expect(await fs.readFile(manualSkill, 'utf8')).toContain('Manual skill');
+  });
+
+  it('syncs project skills to .github/skills for Copilot', async () => {
+    const dir = await makeTempDir();
+    await runInit({ rootDir: dir });
+    const skillDir = path.join(dir, '.dotai', 'skills', 'review');
+    await fs.mkdir(skillDir, { recursive: true });
+    await fs.writeFile(path.join(skillDir, 'SKILL.md'), '---\nname: review\n---\nReview.\n', 'utf8');
+
+    await runSync({ rootDir: dir, targets: ['copilot'] });
+    const out = await fs.readFile(path.join(dir, '.github', 'skills', 'review', 'SKILL.md'), 'utf8');
+    expect(out).toContain(GENERATED_MD_BANNER);
+    expect(out.startsWith('---\nname: review')).toBe(true);
+  });
+
+  it('does not generate Copilot skills in global scope', async () => {
+    const { copilotAdapter } = await import('../src/adapters/copilot.js');
+    const files = copilotAdapter.generate(
+      {
+        rootDir: '/h',
+        dotaiDir: '/h/.dotai',
+        config: { targets: ['copilot'], rulesDir: 'rules', skillsDir: 'skills', mcpFile: 'mcp.json', ignoreFile: 'ignore' },
+        ignorePatterns: [],
+        rules: [],
+        skills: [{ slug: 's', dirPath: '/h/.dotai/skills/s', files: [{ relativePath: 'SKILL.md', content: 'x' }] }],
+        mcp: { servers: {} },
+      },
+      'global',
+    );
+    expect(files).toEqual([]);
+  });
+
+  it('cleans orphaned Copilot skills with banner and keeps manual ones', async () => {
+    const dir = await makeTempDir();
+    await runInit({ rootDir: dir });
+    const skillDir = path.join(dir, '.dotai', 'skills', 'review');
+    await fs.mkdir(skillDir, { recursive: true });
+    await fs.writeFile(path.join(skillDir, 'SKILL.md'), '# Review\n', 'utf8');
+    await runSync({ rootDir: dir, targets: ['copilot'] });
+    await fs.access(path.join(dir, '.github', 'skills', 'review', 'SKILL.md'));
+
+    const manual = path.join(dir, '.github', 'skills', 'manual', 'SKILL.md');
+    await fs.mkdir(path.dirname(manual), { recursive: true });
+    await fs.writeFile(manual, '# Manual\n', 'utf8');
+    await fs.rm(skillDir, { recursive: true, force: true });
+
+    await runSync({ rootDir: dir, targets: ['copilot'], clean: true });
+    await expect(fs.access(path.join(dir, '.github', 'skills', 'review'))).rejects.toThrow();
+    expect(await fs.readFile(manual, 'utf8')).toContain('Manual');
+  });
+
+  it('imports skills from .github/skills', async () => {
+    const dir = await makeTempDir();
+    const src = path.join(dir, '.github', 'skills', 'foo', 'SKILL.md');
+    await fs.mkdir(path.dirname(src), { recursive: true });
+    await fs.writeFile(src, '---\nname: foo\n---\nFoo skill\n', 'utf8');
+
+    await runImport({ rootDir: dir });
+    const imported = await fs.readFile(path.join(dir, '.dotai', 'skills', 'foo', 'SKILL.md'), 'utf8');
+    expect(imported).toContain('Foo skill');
   });
 });

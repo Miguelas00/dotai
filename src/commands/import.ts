@@ -487,6 +487,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     ? [{ target: 'cursor', dir: path.join(rootDir, '.cursor', 'rules') }]
     : [
         { target: 'cursor', dir: path.join(rootDir, '.cursor', 'rules') },
+        { target: 'antigravity', dir: path.join(rootDir, '.agents', 'rules') },
         { target: 'antigravity', dir: path.join(rootDir, '.agent', 'rules') },
         { target: 'windsurf', dir: path.join(rootDir, '.windsurf', 'rules') },
         { target: 'cline', dir: path.join(rootDir, '.clinerules') },
@@ -620,7 +621,9 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'cursor', relRoot: '.cursor/skills' },
         { target: 'gemini', relRoot: '.gemini/skills' },
         { target: 'codex', relRoot: '.codex/skills' },
+        { target: 'antigravity', relRoot: '.agents/skills' },
         { target: 'antigravity', relRoot: '.agent/skills' },
+        { target: 'copilot', relRoot: '.github/skills' },
       ];
 
   const chosenSkillFiles = new Map<

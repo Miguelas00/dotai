@@ -4,6 +4,10 @@ export interface ParsedRuleFrontmatter {
   alwaysApply: boolean;
   body: string;
   hasUnclosedFrontmatter?: boolean;
+  /** Raw target names (lowercased, trimmed) when the `targets` key is present */
+  targets?: string[];
+  /** Raw target names (lowercased, trimmed) when the `exclude` key is present */
+  exclude?: string[];
 }
 
 export function stripBom(raw: string): string {
@@ -173,9 +177,11 @@ export function parseRuleMarkdown(
   let description = fallbackDescription;
   let globs: string[] = [];
   let alwaysApply = true;
+  let targets: string[] | undefined;
+  let exclude: string[] | undefined;
 
   const lines = frontmatterBlock.split('\n');
-  let readingGlobList = false;
+  let readingList: 'globs' | 'targets' | 'exclude' | null = null;
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -183,13 +189,18 @@ export function parseRuleMarkdown(
       continue;
     }
 
-    if (readingGlobList && trimmed.startsWith('- ')) {
-      const globVal = stripQuotes(stripYamlInlineComment(trimmed.slice(2)).trim());
-      if (globVal) globs.push(globVal);
+    if (readingList && trimmed.startsWith('- ')) {
+      const item = stripQuotes(stripYamlInlineComment(trimmed.slice(2)).trim());
+      if (readingList === 'globs') {
+        if (item) globs.push(item);
+      } else {
+        const name = normalizeTargetName(item);
+        if (name) (readingList === 'targets' ? targets! : exclude!).push(name);
+      }
       continue;
     }
 
-    readingGlobList = false;
+    readingList = null;
 
     const colonIndex = trimmed.indexOf(':');
     if (colonIndex === -1) continue;
@@ -203,10 +214,18 @@ export function parseRuleMarkdown(
       alwaysApply = stripQuotes(rawValue).toLowerCase() !== 'false';
     } else if (key === 'globs') {
       if (!rawValue) {
-        readingGlobList = true;
+        readingList = 'globs';
       } else {
         globs = parseInlineGlobs(rawValue);
       }
+    } else if ((key === 'targets' || key === 'exclude') && !/^\s/.test(line)) {
+      // Only top-level keys: an indented "targets:" belongs to a multi-line value
+      const values = rawValue
+        ? parseInlineGlobs(rawValue).map(normalizeTargetName).filter(Boolean)
+        : [];
+      if (key === 'targets') targets = values;
+      else exclude = values;
+      if (!rawValue) readingList = key;
     }
   }
 
@@ -215,7 +234,13 @@ export function parseRuleMarkdown(
     globs,
     alwaysApply,
     body,
+    ...(targets !== undefined ? { targets } : {}),
+    ...(exclude !== undefined ? { exclude } : {}),
   };
+}
+
+function normalizeTargetName(value: string): string {
+  return value.trim().toLowerCase();
 }
 
 export function formatFrontmatter(meta: {

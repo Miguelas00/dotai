@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   GLOBAL_MULTI_RULE_DIRS,
   GLOBAL_SKILL_TARGET_DIRS,
+  LEGACY_PROJECT_DIRS,
   MULTI_RULE_DIRS,
   SKILL_TARGET_DIRS,
   generateFilesForTargets,
@@ -72,6 +73,8 @@ export interface SyncResult {
   unicodeFindings: UnicodeBlockedFile[];
   blockedByLockDrift: boolean;
   lockDrift: LockDriftItem[];
+  /** dotai-generated files left in legacy directories (only filled when not cleaning) */
+  legacyOrphans: string[];
 }
 
 async function readNormalized(filePath: string): Promise<string | null> {
@@ -374,6 +377,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       unicodeFindings,
       blockedByLockDrift,
       lockDrift,
+      legacyOrphans: [],
     };
   }
 
@@ -692,8 +696,10 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
         }
       }
 
-      const ruleRelDir = ruleDirs[target];
-      if (ruleRelDir) {
+      const legacyDirs = scope === 'project' ? LEGACY_PROJECT_DIRS[target] : undefined;
+      for (const ruleRelDir of [ruleDirs[target], legacyDirs?.rules]) {
+        if (!ruleRelDir) continue;
+        const isLegacyRuleDir = ruleRelDir === legacyDirs?.rules;
         const absDir = path.join(bundle.rootDir, ...ruleRelDir.split('/'));
         let entries: Array<{ name: string; isFile(): boolean }>;
         try {
@@ -729,10 +735,21 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
             previousContent: existing,
           });
         }
+
+        if (isLegacyRuleDir && shouldWrite) {
+          pendingWrites.push(async () => {
+            try {
+              if ((await fs.readdir(absDir)).length === 0) await fs.rmdir(absDir);
+            } catch {
+              // Directory missing or not removable: leave it alone
+            }
+          });
+        }
       }
 
-      const skillRelDir = skillDirs[target];
-      if (skillRelDir) {
+      for (const skillRelDir of [skillDirs[target], legacyDirs?.skills]) {
+        if (!skillRelDir) continue;
+        const isLegacySkillDir = skillRelDir === legacyDirs?.skills;
         const absSkillRoot = path.join(
           bundle.rootDir,
           ...skillRelDir.split('/'),
@@ -826,9 +843,24 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
             });
           }
         }
+
+        if (isLegacySkillDir && shouldWrite) {
+          pendingWrites.push(async () => {
+            try {
+              if ((await fs.readdir(absSkillRoot)).length === 0) await fs.rmdir(absSkillRoot);
+            } catch {
+              // Directory missing or not removable: leave it alone
+            }
+          });
+        }
       }
     }
   }
+
+  const legacyOrphans =
+    !options.clean && scope === 'project'
+      ? await findLegacyOrphans(bundle.rootDir, selectedTargets)
+      : [];
 
   const abortedByFail = conflictPolicy === 'fail' && hasConflicts;
   if (shouldWrite && !abortedByFail) {
@@ -851,5 +883,50 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     unicodeFindings,
     blockedByLockDrift,
     lockDrift: options.updateLock && shouldWrite && !abortedByFail ? [] : lockDrift,
+    legacyOrphans,
   };
+}
+
+async function findLegacyOrphans(
+  rootDir: string,
+  targets: TargetName[],
+): Promise<string[]> {
+  const found: string[] = [];
+  for (const target of targets) {
+    const legacy = LEGACY_PROJECT_DIRS[target];
+    if (!legacy) continue;
+
+    if (legacy.rules) {
+      const absDir = path.join(rootDir, ...legacy.rules.split('/'));
+      let entries: Array<{ name: string; isFile(): boolean }> = [];
+      try {
+        entries = await fs.readdir(absDir, { withFileTypes: true });
+      } catch {
+        entries = [];
+      }
+      for (const entry of entries) {
+        if (!entry.isFile() || !/\.(md|mdc)$/i.test(entry.name)) continue;
+        const content = await readNormalized(path.join(absDir, entry.name));
+        if (content?.includes(GENERATED_MD_BANNER)) found.push(`${legacy.rules}/${entry.name}`);
+      }
+    }
+
+    if (legacy.skills) {
+      const absRoot = path.join(rootDir, ...legacy.skills.split('/'));
+      let entries: Array<{ name: string; isDirectory(): boolean }> = [];
+      try {
+        entries = await fs.readdir(absRoot, { withFileTypes: true });
+      } catch {
+        entries = [];
+      }
+      for (const entry of entries) {
+        if (!entry.isDirectory()) continue;
+        const content = await readNormalized(path.join(absRoot, entry.name, 'SKILL.md'));
+        if (content?.includes(GENERATED_MD_BANNER)) {
+          found.push(`${legacy.skills}/${entry.name}/SKILL.md`);
+        }
+      }
+    }
+  }
+  return found.sort();
 }

@@ -85,7 +85,7 @@ describe('dotai end-to-end workflows', () => {
     expect(paths).toContain('.gemini/settings.json');
     expect(paths).toContain('.vscode/mcp.json');
     expect(paths).toContain('.codex/config.toml');
-    expect(paths).toContain('.agent/rules/claude.md');
+    expect(paths).toContain('.agents/rules/claude.md');
     expect(paths).toContain('.zed/settings.json');
   });
 
@@ -144,7 +144,7 @@ describe('dotai end-to-end workflows', () => {
       .map((f) => f.file.relativePath);
     expect(deletedPaths).toEqual([
       '.cursor/rules/general.mdc',
-      '.agent/rules/general.md',
+      '.agents/rules/general.md',
     ]);
 
     // Manual file must still exist

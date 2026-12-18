@@ -11,7 +11,7 @@
 
 Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) lee las reglas del proyecto en archivos y formatos distintos. En lugar de mantener 5 o 9 copias a mano, `dotai` las guarda en una sola carpeta (`.dotai/`) y genera automáticamente lo que necesita cada herramienta.
 
-- **Sin `dotai`:** cambias una regla y tienes que editar a mano `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agent/rules/...`, etc.
+- **Sin `dotai`:** cambias una regla y tienes que editar a mano `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agents/rules/...`, etc.
 - **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
@@ -78,14 +78,18 @@ npx @miguelass/dotai sync --global --target claude
 | **`cursor`** | `.cursor/rules/<slug>.mdc` | `.cursor/skills/<nombre>/` | `.cursor/mcp.json` |
 | **`claude`** | `CLAUDE.md` | `.claude/skills/<nombre>/` | `.mcp.json` |
 | **`gemini`** | `GEMINI.md` | `.gemini/skills/<nombre>/` | `.gemini/settings.json` |
-| **`copilot`** | `.github/copilot-instructions.md` | — | `.vscode/mcp.json` |
+| **`copilot`** | `.github/copilot-instructions.md` | `.github/skills/<nombre>/` | `.vscode/mcp.json` |
 | **`codex`** | `AGENTS.md` | `.codex/skills/<nombre>/` | `.codex/config.toml` |
-| **`antigravity`** | `.agent/rules/<slug>.md` | `.agent/skills/<nombre>/` | `.agent/mcp.json` |
+| **`antigravity`** | `.agents/rules/<slug>.md` | `.agents/skills/<nombre>/` | `.agent/mcp.json` |
 | **`windsurf`** | `.windsurf/rules/<slug>.md` | — | `.windsurf/mcp.json` |
 | **`cline`** | `.clinerules/<slug>.md` | — | `.cline/mcp.json` |
 | **`zed`** | `.rules` | — | `.zed/settings.json` |
 
 > Si existe `.dotai/ignore`, `dotai sync` también mantiene sincronizados `.cursorignore` (`cursor`), `.clineignore` (`cline`) y `.codeiumignore` (`windsurf`).
+
+> **Las skills también son comandos `/`.** Claude Code, GitHub Copilot y Antigravity permiten ejecutar cualquier skill como `/<nombre>`, así que una skill en `.dotai/skills/` es la forma portable de compartir un comando reutilizable.
+
+> **Antigravity pasa a `.agents/`** (v0.10.0). Antigravity sigue leyendo la carpeta antigua `.agent/`, así que nada se rompe. `dotai sync` y `dotai status` te avisan si quedan allí archivos generados por dotai; `dotai sync --clean` los borra (solo los que llevan el banner de dotai: tus archivos nunca se tocan).
 
 ## Detección inteligente de conflictos
 
@@ -175,6 +179,28 @@ Ejemplo de configuración MCP (`.dotai/mcp.json`):
   }
 }
 ```
+
+### Reglas y skills solo para ciertas herramientas
+
+Por defecto cada regla y cada skill va a todas las herramientas activas. Añade `targets` (solo estas) o `exclude` (todas menos estas) al frontmatter de la regla o del `SKILL.md`:
+
+```markdown
+---
+description: "Solo Claude Code y Cursor"
+targets: [claude, cursor]
+---
+```
+
+```markdown
+---
+name: release-notes
+exclude: [copilot]
+---
+```
+
+Un nombre de herramienta desconocido da error (una errata nunca oculta una regla en silencio), y no se pueden usar `targets` y `exclude` a la vez. `dotai audit` muestra un aviso `info` si un filtro nombra una herramienta que no está activa en `config.json`.
+
+> Si tienes activos `antigravity` y `copilot`, Copilot puede descubrir también las skills de `.agents/skills/` y mostrar una skill dos veces. Usa `exclude: [antigravity]` o `exclude: [copilot]` en esa skill si te molesta.
 
 ### 3. Sincroniza, compara, vigila y audita
 

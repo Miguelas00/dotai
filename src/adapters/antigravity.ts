@@ -69,7 +69,7 @@ export const antigravityAdapter: TargetAdapter = {
       ].join('\n');
 
       files.push({
-        relativePath: `.agent/rules/${rule.slug}.md`,
+        relativePath: `.agents/rules/${rule.slug}.md`,
         content,
         target: 'antigravity',
         kind: 'rule',
@@ -81,7 +81,7 @@ export const antigravityAdapter: TargetAdapter = {
         bundle.skills,
         bundle.config.skillsDir,
         'antigravity',
-        '.agent/skills',
+        '.agents/skills',
       ),
     );
 

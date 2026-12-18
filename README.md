@@ -11,7 +11,7 @@
 
 Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) looks for project rules in different files and formats. Instead of maintaining 5–9 copies by hand, `dotai` keeps everything in one `.dotai/` folder and generates the exact files each tool expects.
 
-- **Without `dotai`:** whenever you update a rule, you manually edit `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agent/rules/...`, etc.
+- **Without `dotai`:** whenever you update a rule, you manually edit `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agents/rules/...`, etc.
 - **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
@@ -78,14 +78,18 @@ npx @miguelass/dotai sync --global --target claude
 | **`cursor`** | `.cursor/rules/<slug>.mdc` | `.cursor/skills/<name>/` | `.cursor/mcp.json` |
 | **`claude`** | `CLAUDE.md` | `.claude/skills/<name>/` | `.mcp.json` |
 | **`gemini`** | `GEMINI.md` | `.gemini/skills/<name>/` | `.gemini/settings.json` |
-| **`copilot`** | `.github/copilot-instructions.md` | — | `.vscode/mcp.json` |
+| **`copilot`** | `.github/copilot-instructions.md` | `.github/skills/<name>/` | `.vscode/mcp.json` |
 | **`codex`** | `AGENTS.md` | `.codex/skills/<name>/` | `.codex/config.toml` |
-| **`antigravity`** | `.agent/rules/<slug>.md` | `.agent/skills/<name>/` | `.agent/mcp.json` |
+| **`antigravity`** | `.agents/rules/<slug>.md` | `.agents/skills/<name>/` | `.agent/mcp.json` |
 | **`windsurf`** | `.windsurf/rules/<slug>.md` | — | `.windsurf/mcp.json` |
 | **`cline`** | `.clinerules/<slug>.md` | — | `.cline/mcp.json` |
 | **`zed`** | `.rules` | — | `.zed/settings.json` |
 
 > When `.dotai/ignore` exists, `dotai sync` also keeps `.cursorignore` (`cursor`), `.clineignore` (`cline`), and `.codeiumignore` (`windsurf`) in sync.
+
+> **Skills are also slash commands.** Claude Code, GitHub Copilot, and Antigravity let you run any skill as `/<name>`, so a skill in `.dotai/skills/` is the portable way to share a reusable command.
+
+> **Antigravity moved to `.agents/`** (v0.10.0). Antigravity still reads the old `.agent/` folder, so nothing breaks. `dotai sync` and `dotai status` tell you when old dotai-generated files are left there; `dotai sync --clean` removes them (only files carrying the dotai banner — your own files are never touched).
 
 ## Smart Conflict Detection
 
@@ -175,6 +179,28 @@ Example MCP config (`.dotai/mcp.json`):
   }
 }
 ```
+
+### Per-target rules and skills
+
+By default every rule and skill goes to every enabled tool. Add `targets` (only these) or `exclude` (all except these) to the frontmatter of a rule or `SKILL.md`:
+
+```markdown
+---
+description: "Claude Code and Cursor only"
+targets: [claude, cursor]
+---
+```
+
+```markdown
+---
+name: release-notes
+exclude: [copilot]
+---
+```
+
+Unknown tool names are an error (a typo never hides a rule silently), and you can't use `targets` and `exclude` together. `dotai audit` gives an `info` hint when a filter names a tool that isn't enabled in `config.json`.
+
+> If both `antigravity` and `copilot` are enabled, Copilot may also discover skills in `.agents/skills/` and list a skill twice. Use `exclude: [antigravity]` or `exclude: [copilot]` on that skill if it bothers you.
 
 ### 3. Sync, Diff, Watch, and Audit
 

@@ -383,4 +383,49 @@ CRITICAL: YOU MUST verify SQL migrations
     expect(result.findings.filter((f) => f.code === 'over-emphasis')).toEqual([]);
     expect(result.summary).toEqual({ errors: 0, warnings: 0, infos: 0 });
   });
+
+  it('reports an info finding when a rule targets only inactive targets', async () => {
+    const dir = await makeTempDir();
+    await fs.mkdir(path.join(dir, '.dotai'), { recursive: true });
+    await fs.writeFile(
+      path.join(dir, '.dotai', 'config.json'),
+      JSON.stringify({ targets: ['claude', 'cursor'] }),
+      'utf8',
+    );
+    await writeRule(dir, 'gem.md', '---\ndescription: Gemini only\ntargets: [gemini]\n---\nUse Gemini.');
+
+    const result = await runAudit({ rootDir: dir });
+    const finding = result.findings.find((f) => f.code === 'inactive-target-filter');
+    expect(finding).toBeDefined();
+    expect(finding!.severity).toBe('info');
+    expect(finding!.file).toBe('.dotai/rules/gem.md');
+    expect(finding!.message).toContain('gemini');
+    expect(finding!.message).toContain('not generated for any enabled target');
+  });
+
+  it('reports an info finding when a skill excludes an inactive target', async () => {
+    const dir = await makeTempDir();
+    await fs.mkdir(path.join(dir, '.dotai'), { recursive: true });
+    await fs.writeFile(
+      path.join(dir, '.dotai', 'config.json'),
+      JSON.stringify({ targets: ['claude'] }),
+      'utf8',
+    );
+    await writeSkill(dir, 'rev', '---\nname: rev\ndescription: Review\nexclude: [zed]\n---\nReview.');
+
+    const result = await runAudit({ rootDir: dir });
+    const finding = result.findings.find((f) => f.code === 'inactive-target-filter');
+    expect(finding?.severity).toBe('info');
+    expect(finding?.file).toBe('.dotai/skills/rev/SKILL.md');
+    expect(finding?.message).toContain('zed');
+    expect(finding?.message).toContain('no effect');
+  });
+
+  it('does not report filters that only name active targets', async () => {
+    const dir = await makeTempDir();
+    await runInit({ rootDir: dir });
+    await writeRule(dir, 'c.md', '---\ndescription: Claude only\ntargets: [claude]\n---\nUse Claude.');
+    const result = await runAudit({ rootDir: dir });
+    expect(result.findings.some((f) => f.code === 'inactive-target-filter')).toBe(false);
+  });
 });
