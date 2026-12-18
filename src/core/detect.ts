@@ -139,7 +139,7 @@ const PROJECT_TOOL_PATHS: Record<TargetName, ToolPathsSpec> = {
   copilot: {
     ruleDirs: [],
     ruleFiles: ['.github/copilot-instructions.md'],
-    skillDirs: [],
+    skillDirs: ['.github/skills'],
     mcpFiles: [{ rel: '.vscode/mcp.json', kind: 'json' }],
   },
   codex: {

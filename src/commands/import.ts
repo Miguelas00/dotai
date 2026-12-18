@@ -621,6 +621,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'gemini', relRoot: '.gemini/skills' },
         { target: 'codex', relRoot: '.codex/skills' },
         { target: 'antigravity', relRoot: '.agent/skills' },
+        { target: 'copilot', relRoot: '.github/skills' },
       ];
 
   const chosenSkillFiles = new Map<

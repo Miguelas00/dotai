@@ -41,6 +41,7 @@ export const SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
   gemini: '.gemini/skills',
   codex: '.codex/skills',
   antigravity: '.agent/skills',
+  copilot: '.github/skills',
 };
 
 export const GLOBAL_MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
