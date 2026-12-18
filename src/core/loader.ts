@@ -3,6 +3,7 @@ import path from 'node:path';
 import {
   DotaiConfigSchema,
   McpConfigSchema,
+  resolveTargetFilter,
   type DotaiConfig,
   type McpConfig,
   type RuleDocument,
@@ -46,6 +47,10 @@ function resolveConfinedDotaiPath(dotaiDir: string, configuredPath: string, labe
     );
   }
   return resolved;
+}
+
+function toDotaiLabel(dotaiDir: string, fullPath: string): string {
+  return path.relative(dotaiDir, fullPath).split(path.sep).join('/');
 }
 
 export function slugifyFilename(fileName: string): string {
@@ -150,6 +155,10 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
       const raw = stripBom(await fs.readFile(fullPath, 'utf8'));
       const slug = disambiguateSlug(slugifyFilename(fileName), usedRuleSlugs);
       const parsed = parseRuleMarkdown(raw, slug);
+      const filter = resolveTargetFilter(
+        parsed,
+        toDotaiLabel(dotaiDir, fullPath),
+      );
       rules.push({
         slug,
         filePath: fullPath,
@@ -157,6 +166,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
         globs: parsed.globs,
         alwaysApply: parsed.alwaysApply,
         content: parsed.body,
+        ...filter,
       });
     }
   }
@@ -175,10 +185,18 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
       const dirPath = path.join(skillsPath, dirName);
       const files = await readSkillFilesRecursive(dirPath, dirPath);
       if (files.length === 0) continue;
+      const skillMd = files.find((f) => f.relativePath === 'SKILL.md' && !f.binaryContent);
+      const filter = skillMd
+        ? resolveTargetFilter(
+            parseRuleMarkdown(skillMd.content, dirName),
+            toDotaiLabel(dotaiDir, path.join(dirPath, 'SKILL.md')),
+          )
+        : {};
       skills.push({
         slug: disambiguateSlug(slugifyFilename(dirName), usedSkillSlugs),
         dirPath,
         files,
+        ...filter,
       });
     }
   }

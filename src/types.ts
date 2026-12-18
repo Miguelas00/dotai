@@ -158,7 +158,59 @@ export const McpConfigSchema = z
 
 export type McpConfig = z.infer<typeof McpConfigSchema>;
 
-export interface RuleDocument {
+export interface TargetFilter {
+  /** Only generate for these targets */
+  targets?: TargetName[];
+  /** Generate for every target except these */
+  exclude?: TargetName[];
+}
+
+/**
+ * Validates raw `targets`/`exclude` frontmatter values. Throws a descriptive
+ * error naming `sourceLabel` (path relative to .dotai/) when they are invalid.
+ */
+export function resolveTargetFilter(
+  raw: { targets?: string[]; exclude?: string[] },
+  sourceLabel: string,
+): TargetFilter {
+  if (raw.targets !== undefined && raw.exclude !== undefined) {
+    throw new Error(
+      `${sourceLabel}: use either "targets" or "exclude", not both "targets" and "exclude".`,
+    );
+  }
+  if (raw.targets !== undefined && raw.targets.length === 0) {
+    throw new Error(
+      `${sourceLabel}: "targets" is empty, so this file would not be generated anywhere. Remove the key or list at least one target.`,
+    );
+  }
+
+  const validate = (names: string[]): TargetName[] => {
+    const result: TargetName[] = [];
+    for (const name of names) {
+      const parsed = TargetNameSchema.safeParse(name);
+      if (!parsed.success) {
+        throw new Error(
+          `Unknown target "${name}" in ${sourceLabel}. Supported targets: ${SUPPORTED_TARGETS.join(', ')}`,
+        );
+      }
+      if (!result.includes(parsed.data)) result.push(parsed.data);
+    }
+    return result;
+  };
+
+  const filter: TargetFilter = {};
+  if (raw.targets !== undefined) filter.targets = validate(raw.targets);
+  if (raw.exclude !== undefined) filter.exclude = validate(raw.exclude);
+  return filter;
+}
+
+export function appliesToTarget(filter: TargetFilter, target: TargetName): boolean {
+  if (filter.targets) return filter.targets.includes(target);
+  if (filter.exclude) return !filter.exclude.includes(target);
+  return true;
+}
+
+export interface RuleDocument extends TargetFilter {
   slug: string;
   filePath: string;
   description: string;
@@ -175,7 +227,7 @@ export interface SkillFile {
   binaryContent?: Buffer;
 }
 
-export interface SkillDocument {
+export interface SkillDocument extends TargetFilter {
   slug: string;
   dirPath: string;
   files: SkillFile[];
