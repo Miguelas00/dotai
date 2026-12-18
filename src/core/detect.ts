@@ -149,9 +149,9 @@ const PROJECT_TOOL_PATHS: Record<TargetName, ToolPathsSpec> = {
     mcpFiles: [{ rel: '.codex/config.toml', kind: 'toml' }],
   },
   antigravity: {
-    ruleDirs: ['.agent/rules'],
+    ruleDirs: ['.agents/rules', '.agent/rules'],
     ruleFiles: [],
-    skillDirs: ['.agent/skills'],
+    skillDirs: ['.agents/skills', '.agent/skills'],
     mcpFiles: [{ rel: '.agent/mcp.json', kind: 'json' }],
   },
   windsurf: {
@@ -442,6 +442,7 @@ export async function inspectDotaiState(
       unicodeFindings: [],
       blockedByLockDrift: Boolean(lockfileError),
       lockDrift: [],
+      legacyOrphans: [],
     };
   }
 
@@ -544,6 +545,7 @@ export async function runMigration(
           unicodeFindings: [],
           blockedByLockDrift: false,
           lockDrift: [],
+          legacyOrphans: [],
         };
 
     return {

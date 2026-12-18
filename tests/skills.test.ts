@@ -48,7 +48,7 @@ describe('skills sync and conflict handling', () => {
       '.claude/skills/code-review/SKILL.md',
       '.gemini/skills/code-review/SKILL.md',
       '.codex/skills/code-review/SKILL.md',
-      '.agent/skills/code-review/SKILL.md',
+      '.agents/skills/code-review/SKILL.md',
     ]);
 
     const claudeSkill = await fs.readFile(

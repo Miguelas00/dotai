@@ -70,7 +70,7 @@ describe('target adapters', () => {
       '.vscode/mcp.json',
       'AGENTS.md',
       '.codex/config.toml',
-      '.agent/rules/general.md',
+      '.agents/rules/general.md',
       '.agent/mcp.json',
       '.windsurf/rules/general.md',
       '.windsurf/mcp.json',

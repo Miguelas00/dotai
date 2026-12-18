@@ -30,7 +30,7 @@ export const ADAPTERS: Record<TargetName, TargetAdapter> = {
 
 export const MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
   cursor: '.cursor/rules',
-  antigravity: '.agent/rules',
+  antigravity: '.agents/rules',
   windsurf: '.windsurf/rules',
   cline: '.clinerules',
 };
@@ -40,8 +40,18 @@ export const SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
   claude: '.claude/skills',
   gemini: '.gemini/skills',
   codex: '.codex/skills',
-  antigravity: '.agent/skills',
+  antigravity: '.agents/skills',
   copilot: '.github/skills',
+};
+
+/**
+ * Project directories a target used in earlier dotai versions. `sync --clean`
+ * removes dotai-generated files (banner only) from them; other files are kept.
+ */
+export const LEGACY_PROJECT_DIRS: Partial<
+  Record<TargetName, { rules?: string; skills?: string }>
+> = {
+  antigravity: { rules: '.agent/rules', skills: '.agent/skills' },
 };
 
 export const GLOBAL_MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
