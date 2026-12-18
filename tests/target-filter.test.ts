@@ -4,7 +4,9 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { parseRuleMarkdown } from '../src/core/frontmatter.js';
 import { loadSourceBundle } from '../src/core/loader.js';
+import { generateFilesForTargets } from '../src/adapters/index.js';
 import { appliesToTarget, resolveTargetFilter } from '../src/types.js';
+import type { RuleDocument, SkillDocument, SourceBundle, TargetName } from '../src/types.js';
 
 const tempDirs: string[] = [];
 
@@ -144,5 +146,103 @@ describe('loader target filters', () => {
     const dir = await makeTempDir();
     await writeFile(dir, '.dotai/skills/s/SKILL.md', '---\nexclude: [nope]\n---\nBody');
     await expect(loadSourceBundle(dir)).rejects.toThrow(/Unknown target "nope".*skills\/s\/SKILL\.md/);
+  });
+});
+
+
+function makeBundle(
+  rules: RuleDocument[],
+  skills: SkillDocument[] = [],
+  targets: TargetName[] = ['cursor', 'claude', 'gemini', 'codex', 'windsurf'],
+): SourceBundle {
+  return {
+    rootDir: '/repo',
+    dotaiDir: '/repo/.dotai',
+    config: {
+      targets,
+      rulesDir: 'rules',
+      skillsDir: 'skills',
+      mcpFile: 'mcp.json',
+      ignoreFile: 'ignore',
+    },
+    ignorePatterns: [],
+    rules,
+    skills,
+    mcp: { servers: {} },
+  };
+}
+
+function rule(slug: string, extra: Partial<RuleDocument> = {}): RuleDocument {
+  return {
+    slug,
+    filePath: `/repo/.dotai/rules/${slug}.md`,
+    description: `Rule ${slug}`,
+    globs: [],
+    alwaysApply: true,
+    content: `Body ${slug}`,
+    ...extra,
+  };
+}
+
+describe('generateFilesForTargets with filters', () => {
+  it('includes a targeted rule only in its targets', () => {
+    const files = generateFilesForTargets(
+      makeBundle([rule('a'), rule('b', { targets: ['claude'] })]),
+    );
+    const byPath = new Map(files.map((f) => [f.relativePath, f.content]));
+    expect(byPath.get('CLAUDE.md')).toContain('Rule a');
+    expect(byPath.get('CLAUDE.md')).toContain('Rule b');
+    expect(byPath.get('GEMINI.md')).toContain('Rule a');
+    expect(byPath.get('GEMINI.md')).not.toContain('Rule b');
+    expect(byPath.get('AGENTS.md')).not.toContain('Rule b');
+  });
+
+  it('skips excluded targets for per-file rules', () => {
+    const paths = generateFilesForTargets(
+      makeBundle([rule('x', { exclude: ['cursor'] })]),
+    ).map((f) => f.relativePath);
+    expect(paths).not.toContain('.cursor/rules/x.mdc');
+    expect(paths).toContain('.windsurf/rules/x.md');
+  });
+
+  it('generates a targeted skill only for its targets', () => {
+    const skill: SkillDocument = {
+      slug: 'review',
+      dirPath: '/repo/.dotai/skills/review',
+      files: [{ relativePath: 'SKILL.md', content: '---\nname: review\n---\nDo it' }],
+      targets: ['claude'],
+    };
+    const skillPaths = generateFilesForTargets(makeBundle([], [skill]))
+      .filter((f) => f.kind === 'skill')
+      .map((f) => f.relativePath);
+    expect(skillPaths).toEqual(['.claude/skills/review/SKILL.md']);
+  });
+
+  it('does not fail when the selected target is filtered out', () => {
+    const files = generateFilesForTargets(
+      makeBundle([rule('only-cursor', { targets: ['cursor'] })]),
+      ['claude'],
+    );
+    expect(files.map((f) => f.relativePath)).not.toContain('CLAUDE.md');
+  });
+
+  it('throws when a shared global file would get different content', () => {
+    const bundle = makeBundle([rule('g', { targets: ['gemini'] }), rule('all')], [], [
+      'gemini',
+      'antigravity',
+    ]);
+    expect(() => generateFilesForTargets(bundle, undefined, 'global')).toThrow(
+      /gemini.*antigravity.*\.gemini\/GEMINI\.md|\.gemini\/GEMINI\.md.*gemini.*antigravity/,
+    );
+  });
+
+  it('shares a global file when content is identical', () => {
+    const files = generateFilesForTargets(
+      makeBundle([rule('all')], [], ['gemini', 'antigravity']),
+      undefined,
+      'global',
+    );
+    const shared = files.find((f) => f.relativePath === '.gemini/GEMINI.md');
+    expect(shared?.sharedTargets).toEqual(['antigravity']);
   });
 });
