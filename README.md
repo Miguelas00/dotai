@@ -200,7 +200,7 @@ exclude: [copilot]
 
 Unknown tool names are an error (a typo never hides a rule silently), and you can't use `targets` and `exclude` together. `dotai audit` gives an `info` hint when a filter names a tool that isn't enabled in `config.json`.
 
-> If both `antigravity` and `copilot` are enabled, Copilot may also discover skills in `.agents/skills/` and list a skill twice. Use `exclude: [antigravity]` or `exclude: [copilot]` on that skill if it bothers you.
+> GitHub Copilot (VS Code and CLI) also reads skills from `.agents/skills/` and `.claude/skills/`, but skills with the same name are deduplicated (the CLI checks `.github/skills/` first), so a skill synced to several tools appears only once.
 
 ### 3. Sync, Diff, Watch, and Audit
 
