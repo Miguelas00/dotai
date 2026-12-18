@@ -1,6 +1,6 @@
 {
   "name": "@miguelass/dotai",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Single source of truth to sync project or global AI coding rules, skills, and MCP server configs across Cursor, Claude Code, Gemini CLI, GitHub Copilot, Codex, Antigravity, Windsurf, Cline, and Zed.",
   "type": "module",
   "bin": {
