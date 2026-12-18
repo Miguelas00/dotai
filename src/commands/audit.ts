@@ -39,7 +39,8 @@ export type AuditFindingCode =
   | 'lockfile-drift'
   | 'mcp-token-tax'
   | 'mcp-tool-count'
-  | 'inactive-target-filter';
+  | 'inactive-target-filter'
+  | 'skill-name-mismatch';
 
 export interface AuditFinding {
   code: AuditFindingCode;
@@ -113,6 +114,8 @@ function parseSkillFrontmatter(raw: string): {
   hasFrontmatter: boolean;
   hasName: boolean;
   hasDescription: boolean;
+  /** Single-line `name:` value without quotes or trailing comment */
+  name?: string;
   body: string;
 } {
   const normalized = stripBom(raw).replace(/\r\n/g, '\n');
@@ -159,14 +162,27 @@ function parseSkillFrontmatter(raw: string): {
 
   const hasName = hasNonEmptyScalar('name');
   const hasDescription = hasNonEmptyScalar('description');
+  const name = readSingleLineName(fmBlock);
 
   return {
     valid: hasName && hasDescription,
     hasFrontmatter: true,
     hasName,
     hasDescription,
+    ...(name ? { name } : {}),
     body,
   };
+}
+
+function readSingleLineName(fmBlock: string): string | undefined {
+  const match = /^name[ \t]*:[ \t]*(\S[^\n]*)$/m.exec(fmBlock);
+  if (!match || match[1] === undefined) return undefined;
+  let value = match[1].trim();
+  const quoted = /^(["'])(.*)\1(?:\s+#.*)?$/.exec(value);
+  if (quoted) return quoted[2]!.trim() || undefined;
+  value = value.replace(/\s+#.*$/, '').trim();
+  if (!value || value.startsWith('#') || value === '|' || value === '>') return undefined;
+  return value;
 }
 
 function stripMarkdownCode(markdown: string): string {
@@ -614,6 +630,15 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
           severity: 'warn',
           file: displayPath,
           message: `${displayPath} is ${reason}.`,
+        });
+      }
+
+      if (fm.name && fm.name !== skill.slug) {
+        findings.push({
+          code: 'skill-name-mismatch',
+          severity: 'warn',
+          file: displayPath,
+          message: `Skill name "${fm.name}" does not match its folder "${skill.slug}". Agent Skills tools such as Cursor require them to match; rename the folder or set \`name: ${skill.slug}\`.`,
         });
       }
 

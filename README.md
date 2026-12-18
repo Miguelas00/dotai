@@ -87,7 +87,7 @@ npx @miguelass/dotai sync --global --target claude
 
 > When `.dotai/ignore` exists, `dotai sync` also keeps `.cursorignore` (`cursor`), `.clineignore` (`cline`), and `.codeiumignore` (`windsurf`) in sync.
 
-> **Skills are also slash commands.** Claude Code, GitHub Copilot, and Antigravity let you run any skill as `/<name>`, so a skill in `.dotai/skills/` is the portable way to share a reusable command.
+> **Skills are also slash commands.** Claude Code, Cursor, GitHub Copilot, and Antigravity let you run any skill as `/<name>`, so a skill in `.dotai/skills/` is the portable way to share a reusable command — no separate `.cursor/commands/` needed. To make a skill run **only** when you type `/<name>` (like a classic command, never picked automatically by the agent), add `disable-model-invocation: true` to its `SKILL.md` frontmatter; dotai copies it as-is. Keep `name` equal to the skill's folder name: Cursor and other Agent Skills tools require it, and `dotai audit` warns when they differ.
 
 > **Antigravity moved to `.agents/`** (v0.10.0). Antigravity still reads the old `.agent/` folder, so nothing breaks. `dotai sync` and `dotai status` tell you when old dotai-generated files are left there; `dotai sync --clean` removes them (only files carrying the dotai banner — your own files are never touched).
 
@@ -236,6 +236,7 @@ Before propagating files, `dotai` deterministically checks security, drift, and 
 - **Target line limit (`warn`)**: flags combined rule files (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) exceeding 200 lines.
 - **Skill line limit (`warn`)**: flags source `SKILL.md` files exceeding 500 lines.
 - **Skill frontmatter & empty rules (`warn`)**: flags `SKILL.md` files missing `name` or `description` YAML frontmatter, as well as empty rule files.
+- **Skill name mismatch (`warn`)**: flags `SKILL.md` files whose `name` differs from their folder name (Cursor and other Agent Skills tools require them to match).
 - **`alwaysApply` context tax (`warn`)**: flags projects with 3 or more rules that all set `alwaysApply: true` without `globs` scoping.
 - **Over-emphasis hints (`info`)**: notes shouting phrases (`CRITICAL:`, `IMPORTANT:`, `YOU MUST`, `MUST ALWAYS`, `NEVER EVER`) in prose while ignoring code blocks, inline code, acronyms, and environment variables.
 
