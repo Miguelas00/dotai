@@ -246,3 +246,30 @@ describe('generateFilesForTargets with filters', () => {
     expect(shared?.sharedTargets).toEqual(['antigravity']);
   });
 });
+
+describe('agy review regressions', () => {
+  it('ignores whitespace-only list items', () => {
+    expect(parseRuleMarkdown('---\ntargets:\n  - "   "\n  - claude\n---\nx', 's').targets).toEqual([
+      'claude',
+    ]);
+  });
+
+  it('ignores indented targets lines inside a multi-line description', () => {
+    const parsed = parseRuleMarkdown(
+      '---\ndescription: |\n  Notes\n  targets: nonsense\n---\nx',
+      's',
+    );
+    expect(parsed.targets).toBeUndefined();
+  });
+
+  it('detects shared-path conflicts even when only one target is selected', () => {
+    const bundle = makeBundle([rule('g', { targets: ['gemini'] }), rule('all')], [], [
+      'gemini',
+      'antigravity',
+    ]);
+    expect(() => generateFilesForTargets(bundle, ['antigravity'], 'global')).toThrow(
+      /\.gemini\/GEMINI\.md/,
+    );
+  });
+});
+

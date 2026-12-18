@@ -400,6 +400,7 @@ CRITICAL: YOU MUST verify SQL migrations
     expect(finding!.severity).toBe('info');
     expect(finding!.file).toBe('.dotai/rules/gem.md');
     expect(finding!.message).toContain('gemini');
+    expect(finding!.message).toContain('not generated for any enabled target');
   });
 
   it('reports an info finding when a skill excludes an inactive target', async () => {
@@ -417,6 +418,7 @@ CRITICAL: YOU MUST verify SQL migrations
     expect(finding?.severity).toBe('info');
     expect(finding?.file).toBe('.dotai/skills/rev/SKILL.md');
     expect(finding?.message).toContain('zed');
+    expect(finding?.message).toContain('no effect');
   });
 
   it('does not report filters that only name active targets', async () => {

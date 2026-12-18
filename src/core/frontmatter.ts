@@ -191,10 +191,11 @@ export function parseRuleMarkdown(
 
     if (readingList && trimmed.startsWith('- ')) {
       const item = stripQuotes(stripYamlInlineComment(trimmed.slice(2)).trim());
-      if (item) {
-        if (readingList === 'globs') globs.push(item);
-        else if (readingList === 'targets') targets!.push(normalizeTargetName(item));
-        else exclude!.push(normalizeTargetName(item));
+      if (readingList === 'globs') {
+        if (item) globs.push(item);
+      } else {
+        const name = normalizeTargetName(item);
+        if (name) (readingList === 'targets' ? targets! : exclude!).push(name);
       }
       continue;
     }
@@ -217,7 +218,8 @@ export function parseRuleMarkdown(
       } else {
         globs = parseInlineGlobs(rawValue);
       }
-    } else if (key === 'targets' || key === 'exclude') {
+    } else if ((key === 'targets' || key === 'exclude') && !/^\s/.test(line)) {
+      // Only top-level keys: an indented "targets:" belongs to a multi-line value
       const values = rawValue
         ? parseInlineGlobs(rawValue).map(normalizeTargetName).filter(Boolean)
         : [];

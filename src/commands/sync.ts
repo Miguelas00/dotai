@@ -749,6 +749,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
       for (const skillRelDir of [skillDirs[target], legacyDirs?.skills]) {
         if (!skillRelDir) continue;
+        const isLegacySkillDir = skillRelDir === legacyDirs?.skills;
         const absSkillRoot = path.join(
           bundle.rootDir,
           ...skillRelDir.split('/'),
@@ -841,6 +842,16 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
               }
             });
           }
+        }
+
+        if (isLegacySkillDir && shouldWrite) {
+          pendingWrites.push(async () => {
+            try {
+              if ((await fs.readdir(absSkillRoot)).length === 0) await fs.rmdir(absSkillRoot);
+            } catch {
+              // Directory missing or not removable: leave it alone
+            }
+          });
         }
       }
     }

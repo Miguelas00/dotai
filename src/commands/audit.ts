@@ -646,24 +646,30 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   }
 
   const activeTargets = new Set(bundle.config.targets);
-  const filtered: Array<{ file: string; names: TargetName[] }> = [
+  const filtered: Array<{ file: string; targets?: TargetName[]; exclude?: TargetName[] }> = [
     ...bundle.rules.map((rule) => ({
       file: `${DOTAI_DIR_NAME}/${rulesDir}/${path.basename(rule.filePath)}`,
-      names: [...(rule.targets ?? []), ...(rule.exclude ?? [])],
+      targets: rule.targets,
+      exclude: rule.exclude,
     })),
     ...bundle.skills.map((skill) => ({
       file: `${DOTAI_DIR_NAME}/${skillsDir}/${path.basename(skill.dirPath)}/SKILL.md`,
-      names: [...(skill.targets ?? []), ...(skill.exclude ?? [])],
+      targets: skill.targets,
+      exclude: skill.exclude,
     })),
   ];
-  for (const { file, names } of filtered) {
+  for (const { file, targets, exclude } of filtered) {
+    const names = [...(targets ?? []), ...(exclude ?? [])];
     const inactive = names.filter((name) => !activeTargets.has(name));
     if (inactive.length === 0) continue;
+    const generatesNowhere = targets !== undefined && inactive.length === targets.length;
     findings.push({
       code: 'inactive-target-filter',
       severity: 'info',
       file,
-      message: `targets/exclude names target(s) not enabled in config.json: ${inactive.join(', ')}. This has no effect.`,
+      message: generatesNowhere
+        ? `"targets" only names target(s) not enabled in config.json (${inactive.join(', ')}), so this file is not generated for any enabled target.`
+        : `targets/exclude names target(s) not enabled in config.json: ${inactive.join(', ')}. That part of the filter has no effect.`,
     });
   }
 

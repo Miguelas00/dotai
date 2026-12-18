@@ -1,5 +1,7 @@
 import {
   appliesToTarget,
+  GLOBAL_SUPPORTED_TARGETS,
+  SUPPORTED_TARGETS,
   type GeneratedFile,
   type SourceBundle,
   type SyncScope,
@@ -72,6 +74,25 @@ export function generateFilesForTargets(
   scope: SyncScope = 'project',
 ): GeneratedFile[] {
   const selected = targets && targets.length > 0 ? targets : bundle.config.targets;
+  const allowed = new Set<TargetName>(
+    scope === 'global' ? GLOBAL_SUPPORTED_TARGETS : SUPPORTED_TARGETS,
+  );
+  const everyTarget = Array.from(new Set([...bundle.config.targets, ...selected])).filter(
+    (t) => allowed.has(t),
+  );
+  if (everyTarget.some((t) => !selected.includes(t))) {
+    // Validate shared paths against every enabled target, so that syncing one
+    // target at a time can't overwrite a file another target expects differently.
+    collectGeneratedFiles(bundle, everyTarget, scope);
+  }
+  return collectGeneratedFiles(bundle, selected, scope);
+}
+
+function collectGeneratedFiles(
+  bundle: SourceBundle,
+  selected: TargetName[],
+  scope: SyncScope,
+): GeneratedFile[] {
   const results: GeneratedFile[] = [];
   const seenPaths = new Map<string, GeneratedFile>();
 

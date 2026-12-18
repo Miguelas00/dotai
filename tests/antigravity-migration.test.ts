@@ -87,6 +87,7 @@ describe('antigravity .agents/ layout', () => {
     expect(res.legacyOrphans).toEqual([]);
     expect(await exists(dir, '.agent/rules/old.md')).toBe(false);
     expect(await exists(dir, '.agent/skills/old')).toBe(false);
+    expect(await exists(dir, '.agent/skills')).toBe(false);
     expect(await exists(dir, '.agent/rules/mine.md')).toBe(true);
     expect(await exists(dir, '.agent/mcp.json')).toBe(true);
   });
