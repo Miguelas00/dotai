@@ -200,7 +200,7 @@ exclude: [copilot]
 
 Un nombre de herramienta desconocido da error (una errata nunca oculta una regla en silencio), y no se pueden usar `targets` y `exclude` a la vez. `dotai audit` muestra un aviso `info` si un filtro nombra una herramienta que no está activa en `config.json`.
 
-> Si tienes activos `antigravity` y `copilot`, Copilot puede descubrir también las skills de `.agents/skills/` y mostrar una skill dos veces. Usa `exclude: [antigravity]` o `exclude: [copilot]` en esa skill si te molesta.
+> GitHub Copilot (VS Code y CLI) también lee skills de `.agents/skills/` y `.claude/skills/`, pero elimina las que tienen el mismo nombre (la CLI mira primero `.github/skills/`), así que una skill sincronizada a varias herramientas aparece una sola vez.
 
 ### 3. Sincroniza, compara, vigila y audita
 
