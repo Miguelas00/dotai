@@ -36,7 +36,7 @@
   <text x="28" y="222" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#fafafa">GEMINI.md </tspan><tspan fill="#71717a">[gemini]</tspan></text>
   <text x="28" y="248" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#fafafa">.github/copilot-instructions.md </tspan><tspan fill="#71717a">[copilot]</tspan></text>
   <text x="28" y="274" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#fafafa">AGENTS.md </tspan><tspan fill="#71717a">[codex]</tspan></text>
-  <text x="28" y="300" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#fafafa">.agent/rules/typescript.md </tspan><tspan fill="#71717a">[antigravity]</tspan></text>
+  <text x="28" y="300" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#fafafa">.agents/rules/typescript.md </tspan><tspan fill="#71717a">[antigravity]</tspan></text>
   <text x="28" y="326" class="out" xml:space="preserve"><tspan fill="#4ade80">+ create  </tspan> <tspan fill="#fafafa">.zed/settings.json </tspan><tspan fill="#71717a">[zed]</tspan></text>
 
   <text x="28" y="368" class="out" xml:space="preserve"><tspan fill="#4ade80" font-weight="700">Done:</tspan> <tspan fill="#e4e4e7">9 file(s) changed, 0 unchanged.</tspan></text>

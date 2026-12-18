@@ -17,9 +17,9 @@
 
   <!-- Header -->
   <text x="28" y="45" class="title">dotai</text>
-  <rect x="102" y="24" width="60" height="24" rx="6" fill="#18181b" stroke="#3f3f46" stroke-width="1"/>
-  <text x="132" y="40" class="pill" fill="#d4d4d8" text-anchor="middle">v0.9.5</text>
-  <text x="176" y="41" class="sub">One .dotai/ folder → 9 AI tools · Safe Sync · Lockfile · Local UI</text>
+  <rect x="102" y="24" width="68" height="24" rx="6" fill="#18181b" stroke="#3f3f46" stroke-width="1"/>
+  <text x="136" y="40" class="pill" fill="#d4d4d8" text-anchor="middle">v0.10.2</text>
+  <text x="184" y="41" class="sub">One .dotai/ folder → 9 AI tools · Safe Sync · Lockfile · Local UI</text>
 
   <!-- Command Pill -->
   <rect x="920" y="19" width="252" height="34" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
@@ -108,7 +108,7 @@
   <rect x="584" y="178" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
   <circle cx="600" cy="203" r="3.5" fill="#a1a1aa"/>
   <text x="611" y="207" class="tool">GitHub Copilot</text>
-  <text x="598" y="231" class="thint">copilot-inst · vscode/mcp</text>
+  <text x="598" y="231" class="thint">copilot-inst · skills · mcp</text>
 
   <rect x="784" y="178" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
   <circle cx="800" cy="203" r="3.5" fill="#4ade80"/>
@@ -118,7 +118,7 @@
   <rect x="984" y="178" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
   <circle cx="1000" cy="203" r="3.5" fill="#60a5fa"/>
   <text x="1011" y="207" class="tool">Antigravity</text>
-  <text x="998" y="231" class="thint">.agent/rules · skills · mcp</text>
+  <text x="998" y="231" class="thint">.agents/rules · skills · mcp</text>
 
   <!-- Row 3 (y=266, h=76) -->
   <rect x="584" y="266" width="188" height="76" rx="8" fill="#111113" stroke="#27272a" stroke-width="1"/>
