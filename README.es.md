@@ -87,7 +87,7 @@ npx @miguelass/dotai sync --global --target claude
 
 > Si existe `.dotai/ignore`, `dotai sync` también mantiene sincronizados `.cursorignore` (`cursor`), `.clineignore` (`cline`) y `.codeiumignore` (`windsurf`).
 
-> **Las skills también son comandos `/`.** Claude Code, GitHub Copilot y Antigravity permiten ejecutar cualquier skill como `/<nombre>`, así que una skill en `.dotai/skills/` es la forma portable de compartir un comando reutilizable.
+> **Las skills también son comandos `/`.** Claude Code, Cursor, GitHub Copilot y Antigravity permiten ejecutar cualquier skill como `/<nombre>`, así que una skill en `.dotai/skills/` es la forma portable de compartir un comando reutilizable, sin necesidad de `.cursor/commands/`. Para que una skill se ejecute **solo** cuando escribes `/<nombre>` (como un comando clásico, sin que el agente la elija por su cuenta), añade `disable-model-invocation: true` al frontmatter de su `SKILL.md`; dotai lo copia tal cual. Mantén `name` igual al nombre de la carpeta de la skill: Cursor y otras herramientas de Agent Skills lo exigen, y `dotai audit` avisa si no coinciden.
 
 > **Antigravity pasa a `.agents/`** (v0.10.0). Antigravity sigue leyendo la carpeta antigua `.agent/`, así que nada se rompe. `dotai sync` y `dotai status` te avisan si quedan allí archivos generados por dotai; `dotai sync --clean` los borra (solo los que llevan el banner de dotai: tus archivos nunca se tocan).
 
@@ -236,6 +236,7 @@ Antes de propagar tus archivos, `dotai` audita salud, seguridad y coherencia sin
 - **Límite de líneas por destino (`warn`)**: avisa si los archivos combinados (`CLAUDE.md`, `GEMINI.md`, `AGENTS.md`, `.github/copilot-instructions.md`, `.rules`) superan las 200 líneas.
 - **Límite de líneas en skills (`warn`)**: avisa si un `SKILL.md` supera las 500 líneas.
 - **Frontmatter de skills y reglas vacías (`warn`)**: detecta archivos `SKILL.md` sin `name` o `description` en su frontmatter YAML, y archivos de reglas vacíos.
+- **Nombre de skill distinto de su carpeta (`warn`)**: detecta archivos `SKILL.md` cuyo `name` no coincide con el nombre de su carpeta (Cursor y otras herramientas de Agent Skills exigen que coincidan).
 - **Impuesto de contexto `alwaysApply` (`warn`)**: avisa si tienes 3 o más reglas y todas usan `alwaysApply: true` sin `globs`.
 - **Avisos de sobre-énfasis (`info`)**: señala frases en mayúsculas (`CRITICAL:`, `IMPORTANT:`, `YOU MUST`, `MUST ALWAYS`, `NEVER EVER`) en prosa, ignorando bloques de código, código en línea, acrónimos y variables de entorno.
 

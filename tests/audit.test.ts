@@ -428,4 +428,37 @@ CRITICAL: YOU MUST verify SQL migrations
     const result = await runAudit({ rootDir: dir });
     expect(result.findings.some((f) => f.code === 'inactive-target-filter')).toBe(false);
   });
+
+  it('warns when a skill name does not match its folder', async () => {
+    const dir = await makeTempDir();
+    await runInit({ rootDir: dir });
+    await writeSkill(dir, 'code-review', '---\nname: review\ndescription: Review code\n---\nReview.');
+
+    const result = await runAudit({ rootDir: dir });
+    const finding = result.findings.find((f) => f.code === 'skill-name-mismatch');
+    expect(finding?.severity).toBe('warn');
+    expect(finding?.file).toBe('.dotai/skills/code-review/SKILL.md');
+    expect(finding?.message).toContain('"review"');
+    expect(finding?.message).toContain('"code-review"');
+  });
+
+  it('accepts a quoted skill name that matches its folder', async () => {
+    const dir = await makeTempDir();
+    await runInit({ rootDir: dir });
+    await writeSkill(dir, 'code-review', '---\nname: "code-review" # same as folder\ndescription: Review code\n---\nReview.');
+
+    const result = await runAudit({ rootDir: dir });
+    expect(result.findings.some((f) => f.code === 'skill-name-mismatch')).toBe(false);
+  });
+
+  it('does not report a name mismatch when name is missing', async () => {
+    const dir = await makeTempDir();
+    await runInit({ rootDir: dir });
+    await writeSkill(dir, 'code-review', '---\ndescription: Review code\n---\nReview.');
+
+    const result = await runAudit({ rootDir: dir });
+    expect(result.findings.some((f) => f.code === 'skill-name-mismatch')).toBe(false);
+    expect(result.findings.some((f) => f.code === 'skill-missing-frontmatter')).toBe(true);
+  });
 });
+
