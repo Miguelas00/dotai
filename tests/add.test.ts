@@ -123,6 +123,7 @@ describe('runAdd', () => {
       }),
       confirm: yes,
     }).catch((e: Error) => e);
+    expect(String(err)).toContain('acme/skills contains 2 skills');
     expect(String(err)).toContain('dotai add acme/skills/skills/docx');
     expect(String(err)).toContain('dotai add acme/skills/skills/pdf');
   });
@@ -222,5 +223,30 @@ describe('runAdd', () => {
     await expect(
       runAdd({ rootDir: dir, source: 'acme/skills/pdf', client: fakeClient({}), confirm: yes }),
     ).rejects.toThrow(/dotai init/);
+  });
+});
+
+describe('formatAddPreview', () => {
+  it('shows source, commit, files, scripts and warnings', async () => {
+    const { formatAddPreview } = await import('../src/commands/add.js');
+    const lines = formatAddPreview({
+      kind: 'skill',
+      name: 'pdf',
+      destination: '.dotai/skills/pdf',
+      sourceLabel: 'github:acme/skills/skills/pdf',
+      ref: 'main',
+      commit: COMMIT,
+      files: [
+        { path: 'SKILL.md', size: 120, script: false },
+        { path: 'scripts/x.py', size: 2048, script: true },
+      ],
+      warnings: ['This skill includes 1 script file(s).'],
+      replacesExisting: true,
+    }).join('\n');
+    expect(lines).toContain('github:acme/skills/skills/pdf');
+    expect(lines).toContain(`main @ ${COMMIT.slice(0, 12)}`);
+    expect(lines).toContain('.dotai/skills/pdf (replaces the existing one)');
+    expect(lines).toMatch(/scripts\/x\.py\s+2\.0 KiB\s+script/);
+    expect(lines).toContain('! This skill includes 1 script file(s).');
   });
 });

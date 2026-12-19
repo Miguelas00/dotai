@@ -15,7 +15,7 @@ Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot
 - **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.13.0" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.14.0" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
 </p>
 
 ## Easiest way (zero commands to memorize): `dotai ui`
@@ -68,7 +68,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Live Demo: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.13.0-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.14.0-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
 </p>
 
 ## Supported Tools (10 Targets)
@@ -205,6 +205,23 @@ Unknown tool names are an error (a typo never hides a rule silently), and you ca
 
 > GitHub Copilot (VS Code and CLI) also reads skills from `.agents/skills/` and `.claude/skills/`, but skills with the same name are deduplicated (the CLI checks `.github/skills/` first), so a skill synced to several tools appears only once.
 
+### Add rules and skills from GitHub (`dotai add`)
+
+Reuse a rule or skill that someone published on GitHub without copying files by hand:
+
+```bash
+npx @miguelass/dotai add anthropics/skills/skills/pdf          # a skill folder
+npx @miguelass/dotai add owner/repo/rules/react.md --as react  # a single rule
+npx @miguelass/dotai add https://github.com/owner/repo/tree/v1.2.0/skills/deploy
+```
+
+Before writing anything, `dotai add` shows a preview (source, exact commit, files, sizes, and any scripts) and asks for confirmation; use `--yes` in scripts. Then run `dotai sync` as usual.
+
+- **Pinned:** the branch or tag is resolved to a commit, and `.dotai/sources.json` records the source, commit, and a SHA-256 hash of every file. Commit it with the rest of `.dotai/`.
+- **Checked:** every file is verified against its git hash, and the add is refused if it contains hidden Unicode, something that looks like a secret, symbolic links, submodules, paths that leave the folder, more than 100 files or more than 2 MiB. A `SKILL.md` needs `name` and `description`.
+- **Safe by default:** nothing downloaded is ever run, an existing rule or skill is only replaced with `--force`, and `lock.json` is refreshed if you use it. Skills that ship scripts get a clear warning: read them before you trust them.
+- **GitHub only** for now. Set `GITHUB_TOKEN` (or `GH_TOKEN`) for private repositories or to avoid the API rate limit; it is never stored or printed. Use `--ref` for branches with `/` in their name.
+
 ### 3. Sync, Diff, Watch, and Audit
 
 ```bash
@@ -271,6 +288,7 @@ Pass `--global` to any command to manage personal rules, skills, and MCP servers
 | `dotai ui [-g/--global] [--port <n>] [--no-open]` | Launch the local visual dashboard (`Safe Sync UI`) to audit, probe MCPs, lock, migrate, and sync |
 | `dotai lock [-g/--global] [--check]` | Write or verify SHA-256 hashes in `.dotai/lock.json` (anti-*MCPoison* guard) |
 | `dotai init [-g/--global] [--force]` | Create a starter `.dotai/` (or `~/.dotai/`) directory |
+| `dotai add <source> [-g/--global] [--ref <ref>] [--as <name>] [--yes] [--force]` | Add a rule or skill from GitHub to `.dotai/`, with a preview, pinned commit, and safety checks |
 | `dotai import [-g/--global] [--from <sources>] [--force]` | Import existing rules, skills, and MCP servers (optionally filtered by source tool) |
 | `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe] [--update-lock]` | Generate or update target files (blocks secrets, hidden Unicode & lockfile drift by default) |
 | `dotai diff [-g/--global] [--target ...] [--clean]` | Show line-by-line diff of pending changes |
@@ -291,7 +309,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Miguelas00/dotai@v0.13.0
+      - uses: Miguelas00/dotai@v0.14.0
 ```
 
 It fails when generated files are out of sync with `.dotai/` (`dotai sync --check --clean`) or when `dotai audit` finds errors (hardcoded secrets, hidden Unicode, lockfile drift), and writes the audit score to the job summary. It runs the dotai version in the tag you use, and only installs Node.js 22 if the runner's Node is older than 22.12.
@@ -303,7 +321,7 @@ It fails when generated files are out of sync with `.dotai/` (`dotai sync --chec
 | `strict` | `false` | Make the audit fail on warnings too |
 | `targets` | — | Comma-separated targets to check; empty uses `.dotai/config.json` |
 | `working-directory` | `.` | Folder that contains `.dotai/` |
-| `version` | tag version | dotai version to run, e.g. `0.13.0` or `latest` |
+| `version` | tag version | dotai version to run, e.g. `0.14.0` or `latest` |
 
 Outside GitHub Actions, run the same checks with `npx @miguelass/dotai sync --check --clean` and `npx @miguelass/dotai audit`; `dotai audit --github` adds the annotations and job summary by itself.
 

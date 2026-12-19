@@ -181,12 +181,12 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
         .map((e) => e.path.slice(0, -'/SKILL.md'.length))
         .sort();
       if (nested.length === 0) {
-        throw new Error(`No SKILL.md found in ${source.owner}/${source.repo}/${prefix}.`);
+        throw new Error(`No SKILL.md found in ${source.owner}/${source.repo}${prefix ? `/${prefix}` : ''}.`);
       }
       const shown = nested.slice(0, 25).map((d) => `  dotai add ${source.owner}/${source.repo}/${d}`);
       if (nested.length > 25) shown.push(`  ... and ${nested.length - 25} more`);
       throw new Error(
-        `${source.owner}/${source.repo}/${prefix} contains ${nested.length} skills. Add them one at a time:\n${shown.join('\n')}`,
+        `${source.owner}/${source.repo}${prefix ? `/${prefix}` : ''} contains ${nested.length} skills. Add them one at a time:\n${shown.join('\n')}`,
       );
     }
     kind = 'skill';
@@ -330,4 +330,26 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   }
 
   return { added: true, preview, written, lockUpdated };
+}
+
+function formatSize(bytes: number): string {
+  return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KiB`;
+}
+
+/** Plain-text preview shown before anything is written (no colours, so it is testable). */
+export function formatAddPreview(preview: AddPreview): string[] {
+  const width = Math.max(...preview.files.map((f) => f.path.length), 4);
+  const lines = [
+    `Source:      ${preview.sourceLabel}`,
+    `Version:     ${preview.ref} @ ${preview.commit.slice(0, 12)}`,
+    `Adds ${preview.kind}:  ${preview.destination}${preview.replacesExisting ? ' (replaces the existing one)' : ''}`,
+    '',
+    ...preview.files.map(
+      (f) => `  ${f.path.padEnd(width)}  ${formatSize(f.size).padStart(9)}${f.script ? '  script' : ''}`,
+    ),
+  ];
+  if (preview.warnings.length > 0) {
+    lines.push('', ...preview.warnings.map((w) => `! ${w}`));
+  }
+  return lines;
 }
