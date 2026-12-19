@@ -248,6 +248,13 @@ program
                     : pc.dim('= synced  ');
         const targetLabel = pc.dim(`[${item.file.target}]`);
         console.log(`${tag} ${item.file.relativePath} ${targetLabel}`);
+        if (item.blockedBy) {
+          console.log(
+            pc.dim(
+              `           ${item.blockedBy} exists and dotai does not edit it: add the MCP servers there yourself, or remove it so dotai can write ${item.file.relativePath}.`,
+            ),
+          );
+        }
       }
 
       if (opts.check) {

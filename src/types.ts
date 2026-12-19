@@ -259,6 +259,11 @@ export interface GeneratedFile {
   sourceRelativePath?: string;
   /** Optional top-level JSON key to merge safely instead of replacing the entire file */
   mergeJsonKey?: string;
+  /**
+   * Paths (same root as relativePath) whose presence means the user keeps this
+   * config elsewhere; sync then reports a conflict and never writes the file.
+   */
+  conflictsWith?: string[];
 }
 
 export interface TargetAdapter {

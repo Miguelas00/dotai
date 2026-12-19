@@ -41,6 +41,8 @@ export interface SyncFileResult {
   file: GeneratedFile;
   status: FileSyncStatus;
   previousContent: string | null;
+  /** Existing user file that made sync skip this one (see GeneratedFile.conflictsWith) */
+  blockedBy?: string;
 }
 
 export interface UnicodeBlockedFile {
@@ -184,6 +186,21 @@ async function writeManagedServersState(
     // file does not exist yet
   }
   await fs.writeFile(statePath, nextRaw, 'utf8');
+}
+
+async function findExistingPath(
+  rootDir: string,
+  relativePaths: string[],
+): Promise<string | null> {
+  for (const rel of relativePaths) {
+    try {
+      await fs.access(path.join(rootDir, ...rel.split('/')));
+      return rel;
+    } catch {
+      // not present
+    }
+  }
+  return null;
 }
 
 function tryMergeJsonKey(
@@ -475,6 +492,16 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
     const existing = await readNormalized(fullPath);
     let nextContent = file.content.replace(/\r\n/g, '\n');
+
+    const blockedBy = file.conflictsWith
+      ? await findExistingPath(bundle.rootDir, file.conflictsWith)
+      : null;
+    if (blockedBy !== null) {
+      outOfSync = true;
+      hasConflicts = true;
+      files.push({ file, status: 'conflict', previousContent: existing, blockedBy });
+      continue;
+    }
 
     if (file.mergeJsonKey && existing !== null) {
       const merged = tryMergeJsonKey(

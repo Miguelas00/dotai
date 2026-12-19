@@ -44,6 +44,8 @@ export const opencodeAdapter: TargetAdapter = {
         target: 'opencode',
         kind: 'mcp',
         mergeJsonKey: 'mcp',
+        // Never create opencode.json beside a user's opencode.jsonc.
+        conflictsWith: [`${base}opencode.jsonc`],
       });
     }
 
