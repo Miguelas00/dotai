@@ -250,3 +250,41 @@ describe('formatAddPreview', () => {
     expect(lines).toContain('! This skill includes 1 script file(s).');
   });
 });
+
+describe('runAdd write safety', () => {
+  it('refuses to write through a symbolic link at the destination, even with --force', async () => {
+    const dir = await project();
+    const outside = path.join(dir, 'outside.md');
+    await fs.writeFile(outside, 'keep me');
+    await fs.symlink(outside, path.join(dir, '.dotai/rules/hooks.md'));
+    await expect(
+      runAdd({
+        rootDir: dir,
+        source: 'acme/rules/hooks.md',
+        force: true,
+        client: fakeClient({ 'hooks.md': { content: '- Use hooks.\n' } }),
+        confirm: yes,
+      }),
+    ).rejects.toThrow(/symbolic link/);
+    expect(await fs.readFile(outside, 'utf8')).toBe('keep me');
+  });
+
+  it('checks sources.json before writing anything', async () => {
+    const dir = await project();
+    await fs.writeFile(path.join(dir, '.dotai/sources.json'), '{ broken');
+    let asked = false;
+    await expect(
+      runAdd({
+        rootDir: dir,
+        source: 'acme/skills/pdf',
+        client: fakeClient({ 'pdf/SKILL.md': { content: SKILL_MD } }),
+        confirm: async () => {
+          asked = true;
+          return true;
+        },
+      }),
+    ).rejects.toThrow(/sources\.json/);
+    expect(asked).toBe(false);
+    await expect(fs.access(path.join(dir, '.dotai/skills/pdf'))).rejects.toThrow();
+  });
+});

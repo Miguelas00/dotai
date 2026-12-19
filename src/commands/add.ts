@@ -116,7 +116,13 @@ async function readSources(file: string): Promise<SourcesFile> {
   } catch {
     return { version: 1, entries: {} };
   }
-  const parsed = SourcesFileSchema.safeParse(JSON.parse(raw));
+  let json: unknown;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    json = undefined;
+  }
+  const parsed = SourcesFileSchema.safeParse(json);
   if (!parsed.success) {
     throw new Error(`${DOTAI_DIR_NAME}/${SOURCES_FILE_NAME} is not valid. Fix or remove it before running "dotai add".`);
   }
@@ -229,7 +235,16 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   if (path.relative(confinedRoot, destAbs).startsWith('..')) {
     throw new Error(`Refusing to write outside ${DOTAI_DIR_NAME}/.`);
   }
-  const exists = await pathExists(destAbs);
+  let destStat: Awaited<ReturnType<typeof fs.lstat>> | null = null;
+  try {
+    destStat = await fs.lstat(destAbs);
+  } catch {
+    destStat = null;
+  }
+  if (destStat?.isSymbolicLink()) {
+    throw new Error(`${destRel} is a symbolic link. dotai add never writes through links; remove it first.`);
+  }
+  const exists = destStat !== null;
   if (exists && !options.force) {
     throw new Error(`${destRel} already exists. Re-run with --force to replace it.`);
   }
@@ -279,6 +294,10 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
     throw new Error(`"${prefix}" is not a text file.`);
   }
 
+  // Validate the registry now, so a broken file can't fail the command after writing.
+  const sourcesPath = path.join(dotaiDir, SOURCES_FILE_NAME);
+  const sources = await readSources(sourcesPath);
+
   const preview: AddPreview = {
     kind,
     name,
@@ -311,8 +330,6 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
     written.push(kind === 'rule' ? destRel : `${destRel}/${file.rel}`);
   }
 
-  const sourcesPath = path.join(dotaiDir, SOURCES_FILE_NAME);
-  const sources = await readSources(sourcesPath);
   sources.entries[destRel.slice(DOTAI_DIR_NAME.length + 1)] = {
     source: sourceLabel,
     path: prefix,
