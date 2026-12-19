@@ -114,7 +114,7 @@ interface ToolPathsSpec {
   ruleDirs: string[];
   ruleFiles: string[];
   skillDirs: string[];
-  mcpFiles: Array<{ rel: string; kind: 'json' | 'toml' }>;
+  mcpFiles: Array<{ rel: string; kind: 'json' | 'toml' | 'opencode' }>;
 }
 
 const PROJECT_TOOL_PATHS: Record<TargetName, ToolPathsSpec> = {
@@ -172,9 +172,21 @@ const PROJECT_TOOL_PATHS: Record<TargetName, ToolPathsSpec> = {
     skillDirs: [],
     mcpFiles: [{ rel: '.zed/settings.json', kind: 'json' }],
   },
+  opencode: {
+    ruleDirs: [],
+    ruleFiles: ['AGENTS.md'],
+    skillDirs: ['.opencode/skills'],
+    mcpFiles: [{ rel: 'opencode.json', kind: 'opencode' }],
+  },
 };
 
 const GLOBAL_TOOL_PATHS: Partial<Record<TargetName, ToolPathsSpec>> = {
+  opencode: {
+    ruleDirs: [],
+    ruleFiles: ['.config/opencode/AGENTS.md'],
+    skillDirs: ['.config/opencode/skills'],
+    mcpFiles: [{ rel: '.config/opencode/opencode.json', kind: 'opencode' }],
+  },
   antigravity: {
     ruleDirs: [],
     ruleFiles: ['.gemini/GEMINI.md'],
@@ -240,6 +252,19 @@ function countJsonMcpServers(raw: string): number {
   if (!section || typeof section !== 'object' || Array.isArray(section)) {
     return 0;
   }
+  return Object.keys(section).length;
+}
+
+function countOpenCodeMcpServers(raw: string): number {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return 0;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return 0;
+  const section = (parsed as Record<string, unknown>).mcp;
+  if (!section || typeof section !== 'object' || Array.isArray(section)) return 0;
   return Object.keys(section).length;
 }
 
@@ -317,7 +342,9 @@ export async function detectInstalledTools(
           const count =
             mcpSpec.kind === 'toml'
               ? countTomlMcpServers(raw)
-              : countJsonMcpServers(raw);
+              : mcpSpec.kind === 'opencode'
+                ? countOpenCodeMcpServers(raw)
+                : countJsonMcpServers(raw);
           if (count > 0 || (mcpSpec.kind === 'json' && mcpSpec.rel !== '.claude.json' && mcpSpec.rel !== '.gemini/settings.json' && mcpSpec.rel !== '.zed/settings.json')) {
             pathsFound.push(mcpSpec.rel);
             mcpCount += count;

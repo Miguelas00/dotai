@@ -265,3 +265,49 @@ export function generateSkillFiles(
 
   return files;
 }
+
+/** Converts dotai `${VAR}` references into OpenCode's `{env:VAR}` syntax. */
+export function toOpenCodeEnvRefs(value: string): string {
+  return value.replace(/\$\{([A-Za-z0-9_]+)\}/g, '{env:$1}');
+}
+
+function mapOpenCodeEnvRefs(record: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [key, toOpenCodeEnvRefs(value)]),
+  );
+}
+
+/**
+ * Renders MCP servers for OpenCode (`opencode.json`, key `mcp`) using the V1
+ * entry shape, which OpenCode V1 and V2 both accept.
+ */
+export function renderOpenCodeMcpJson(mcp: McpConfig): string {
+  const servers: Record<string, Record<string, unknown>> = Object.create(null);
+
+  for (const [name, server] of getActiveServers(mcp)) {
+    if (RESERVED_MCP_SERVER_NAMES.has(name)) continue;
+    if (isHttpMcpServer(server)) {
+      const entry: Record<string, unknown> = {
+        type: 'remote',
+        url: toOpenCodeEnvRefs(server.url),
+      };
+      if (server.headers && Object.keys(server.headers).length > 0) {
+        entry.headers = mapOpenCodeEnvRefs(server.headers);
+      }
+      entry.enabled = true;
+      servers[name] = entry;
+    } else {
+      const entry: Record<string, unknown> = {
+        type: 'local',
+        command: [server.command, ...server.args].map(toOpenCodeEnvRefs),
+      };
+      if (server.env && Object.keys(server.env).length > 0) {
+        entry.environment = mapOpenCodeEnvRefs(server.env);
+      }
+      entry.enabled = true;
+      servers[name] = entry;
+    }
+  }
+
+  return `${JSON.stringify({ mcp: servers }, null, 2)}\n`;
+}

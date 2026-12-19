@@ -10,6 +10,7 @@ export const SUPPORTED_TARGETS = [
   'windsurf',
   'cline',
   'zed',
+  'opencode',
 ] as const;
 
 export type TargetName = (typeof SUPPORTED_TARGETS)[number];
@@ -22,6 +23,7 @@ export const GLOBAL_SUPPORTED_TARGETS = [
   'gemini',
   'codex',
   'antigravity',
+  'opencode',
 ] as const satisfies readonly TargetName[];
 
 export const TargetNameSchema = z.enum(SUPPORTED_TARGETS);
@@ -257,6 +259,11 @@ export interface GeneratedFile {
   sourceRelativePath?: string;
   /** Optional top-level JSON key to merge safely instead of replacing the entire file */
   mergeJsonKey?: string;
+  /**
+   * Paths (same root as relativePath) whose presence means the user keeps this
+   * config elsewhere; sync then reports a conflict and never writes the file.
+   */
+  conflictsWith?: string[];
 }
 
 export interface TargetAdapter {

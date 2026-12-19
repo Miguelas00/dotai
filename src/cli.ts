@@ -57,7 +57,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.11.0');
+  .version('0.12.0');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -248,6 +248,13 @@ program
                     : pc.dim('= synced  ');
         const targetLabel = pc.dim(`[${item.file.target}]`);
         console.log(`${tag} ${item.file.relativePath} ${targetLabel}`);
+        if (item.blockedBy) {
+          console.log(
+            pc.dim(
+              `           ${item.blockedBy} exists and dotai does not edit it: add the MCP servers there yourself, or remove it so dotai can write ${item.file.relativePath}.`,
+            ),
+          );
+        }
       }
 
       if (opts.check) {
@@ -910,7 +917,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.11.0',
+        version: '0.12.0',
       });
 
       console.log(

@@ -41,6 +41,8 @@ export interface SyncFileResult {
   file: GeneratedFile;
   status: FileSyncStatus;
   previousContent: string | null;
+  /** Existing user file that made sync skip this one (see GeneratedFile.conflictsWith) */
+  blockedBy?: string;
 }
 
 export interface UnicodeBlockedFile {
@@ -102,6 +104,7 @@ const PROJECT_TARGET_MCP_SPECS: Partial<
   windsurf: { relativePath: '.windsurf/mcp.json' },
   cline: { relativePath: '.cline/mcp.json' },
   zed: { relativePath: '.zed/settings.json', mergeJsonKey: 'context_servers' },
+  opencode: { relativePath: 'opencode.json', mergeJsonKey: 'mcp' },
 };
 
 const GLOBAL_TARGET_MCP_SPECS: Partial<
@@ -115,6 +118,7 @@ const GLOBAL_TARGET_MCP_SPECS: Partial<
     relativePath: '.gemini/antigravity/mcp_config.json',
     mergeJsonKey: 'mcpServers',
   },
+  opencode: { relativePath: '.config/opencode/opencode.json', mergeJsonKey: 'mcp' },
 };
 
 const PROJECT_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
@@ -123,6 +127,7 @@ const PROJECT_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
   copilot: '.github/copilot-instructions.md',
   codex: 'AGENTS.md',
   zed: '.rules',
+  opencode: 'AGENTS.md',
 };
 
 const GLOBAL_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
@@ -130,6 +135,7 @@ const GLOBAL_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
   gemini: '.gemini/GEMINI.md',
   codex: '.codex/AGENTS.md',
   antigravity: '.gemini/GEMINI.md',
+  opencode: '.config/opencode/AGENTS.md',
 };
 
 const PROJECT_IGNORE_FILES: Partial<Record<TargetName, string>> = {
@@ -180,6 +186,21 @@ async function writeManagedServersState(
     // file does not exist yet
   }
   await fs.writeFile(statePath, nextRaw, 'utf8');
+}
+
+async function findExistingPath(
+  rootDir: string,
+  relativePaths: string[],
+): Promise<string | null> {
+  for (const rel of relativePaths) {
+    try {
+      await fs.access(path.join(rootDir, ...rel.split('/')));
+      return rel;
+    } catch {
+      // not present
+    }
+  }
+  return null;
 }
 
 function tryMergeJsonKey(
@@ -471,6 +492,16 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
     const existing = await readNormalized(fullPath);
     let nextContent = file.content.replace(/\r\n/g, '\n');
+
+    const blockedBy = file.conflictsWith
+      ? await findExistingPath(bundle.rootDir, file.conflictsWith)
+      : null;
+    if (blockedBy !== null) {
+      outOfSync = true;
+      hasConflicts = true;
+      files.push({ file, status: 'conflict', previousContent: existing, blockedBy });
+      continue;
+    }
 
     if (file.mergeJsonKey && existing !== null) {
       const merged = tryMergeJsonKey(

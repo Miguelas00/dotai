@@ -9,13 +9,13 @@
 
 **Escribe tus instrucciones de IA una sola vez y repártelas a todas tus herramientas.**
 
-Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) lee las reglas del proyecto en archivos y formatos distintos. En lugar de mantener 5 o 9 copias a mano, `dotai` las guarda en una sola carpeta (`.dotai/`) y genera automáticamente lo que necesita cada herramienta.
+Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot...) lee las reglas del proyecto en archivos y formatos distintos. En lugar de mantener 5 o 10 copias a mano, `dotai` las guarda en una sola carpeta (`.dotai/`) y genera automáticamente lo que necesita cada herramienta.
 
 - **Sin `dotai`:** cambias una regla y tienes que editar a mano `CLAUDE.md`, `GEMINI.md`, `.cursor/rules/...`, `.agents/rules/...`, etc.
 - **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.11.0" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 9 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.12.0" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 10 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
 </p>
 
 ## La forma más fácil (sin memorizar comandos): `dotai ui`
@@ -63,15 +63,15 @@ npx @miguelass/dotai import --global --from antigravity
 npx @miguelass/dotai sync --global --target claude
 ```
 
-> **¿Sirve para apps de escritorio además de terminal?** Sí: tú ejecutas `dotai` en la terminal, pero los archivos que genera los leen directamente tanto **apps de escritorio/IDEs** (Antigravity, Cursor, VS Code/Copilot, Windsurf, Cline, Zed) como **CLIs de terminal** (Claude Code, Gemini CLI, Codex).
+> **¿Sirve para apps de escritorio además de terminal?** Sí: tú ejecutas `dotai` en la terminal, pero los archivos que genera los leen directamente tanto **apps de escritorio/IDEs** (Antigravity, Cursor, VS Code/Copilot, Windsurf, Cline, Zed) como **CLIs de terminal** (Claude Code, Gemini CLI, Codex, OpenCode).
 
 ## Demostración real: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.11.0-dark" alt="Salida real de dotai sync creando reglas y skills en 9 herramientas de IA" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.12.0-dark" alt="Salida real de dotai sync creando reglas y skills en 10 herramientas de IA" width="100%">
 </p>
 
-## Herramientas soportadas (9 destinos)
+## Herramientas soportadas (10 destinos)
 
 | Destino | Reglas | Skills | Configuración MCP |
 | :--- | :--- | :--- | :--- |
@@ -84,10 +84,13 @@ npx @miguelass/dotai sync --global --target claude
 | **`windsurf`** | `.windsurf/rules/<slug>.md` | — | `.windsurf/mcp.json` |
 | **`cline`** | `.clinerules/<slug>.md` | — | `.cline/mcp.json` |
 | **`zed`** | `.rules` | — | `.zed/settings.json` |
+| **`opencode`** | `AGENTS.md` | `.opencode/skills/<nombre>/` | `opencode.json` (clave `mcp`) |
 
 > Si existe `.dotai/ignore`, `dotai sync` también mantiene sincronizados `.cursorignore` (`cursor`), `.clineignore` (`cline`) y `.codeiumignore` (`windsurf`).
 
 > **Las skills también son comandos `/`.** Claude Code, Cursor, GitHub Copilot y Antigravity permiten ejecutar cualquier skill como `/<nombre>`, así que una skill en `.dotai/skills/` es la forma portable de compartir un comando reutilizable, sin necesidad de `.cursor/commands/`. Para que una skill se ejecute **solo** cuando escribes `/<nombre>` (como un comando clásico, sin que el agente la elija por su cuenta), añade `disable-model-invocation: true` al frontmatter de su `SKILL.md`; dotai lo copia tal cual. Mantén `name` igual al nombre de la carpeta de la skill: Cursor y otras herramientas de Agent Skills lo exigen, y `dotai audit` avisa si no coinciden.
+
+> **OpenCode** comparte `AGENTS.md` con Codex (mismo contenido). En `opencode.json`, dotai solo toca la clave `mcp`, así que tu modelo, tema y demás ajustes se quedan como están; las referencias `${VAR}` se convierten en `{env:VAR}`, que es lo que entiende OpenCode. Si guardas tu configuración en `opencode.jsonc`, dotai no lo toca y avisa de un conflicto en lugar de crear un segundo archivo: añade allí los servidores MCP a mano.
 
 > **Antigravity pasa a `.agents/`** (v0.10.0). Antigravity sigue leyendo la carpeta antigua `.agent/`, así que nada se rompe. `dotai sync` y `dotai status` te avisan si quedan allí archivos generados por dotai; `dotai sync --clean` los borra (solo los que llevan el banner de dotai: tus archivos nunca se tocan).
 
@@ -257,6 +260,7 @@ Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidor
 | **`gemini`** | `~/.gemini/GEMINI.md` | `~/.gemini/skills/<nombre>/` | `~/.gemini/settings.json` |
 | **`codex`** | `~/.codex/AGENTS.md` | `~/.codex/skills/<nombre>/` | `~/.codex/config.toml` |
 | **`cursor`** | `~/.cursor/rules/<slug>.mdc` | `~/.cursor/skills/<nombre>/` | `~/.cursor/mcp.json` |
+| **`opencode`** | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skills/<nombre>/` | `~/.config/opencode/opencode.json` |
 
 > **Merge seguro en JSON:** en archivos globales compartidos (como `~/.claude.json` o `~/.gemini/settings.json`), `dotai` **conserva intactos** tu cuenta, tema y preferencias personales, y solo fusiona la sección `mcpServers`. Si un archivo `.toml` (como `~/.codex/config.toml`) no fue creado por `dotai`, te avisa antes de tocarlo.
 
