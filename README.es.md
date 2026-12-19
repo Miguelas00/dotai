@@ -33,7 +33,7 @@ npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dot
 - **Semáforo Safe Sync (`0–100`):** bloquea API keys expuestas e inyecciones de Unicode oculto, y señala MCPs sin versión fijada o rutas rotas antes de sincronizar.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.13.0-dark-en" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview-es.png?v=0.13.0-dark-es" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
 </p>
 
 ## Cómo funciona en 3 pasos (desde terminal)
