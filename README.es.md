@@ -15,7 +15,7 @@ Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, C
 - **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.13.0" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 10 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.14.0" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 10 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
 </p>
 
 ## La forma más fácil (sin memorizar comandos): `dotai ui`
@@ -33,7 +33,7 @@ npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dot
 - **Semáforo Safe Sync (`0–100`):** bloquea API keys expuestas e inyecciones de Unicode oculto, y señala MCPs sin versión fijada o rutas rotas antes de sincronizar.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview-es.png?v=0.13.0-dark-es" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview-es.png?v=0.14.0-dark-es" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
 </p>
 
 ## Cómo funciona en 3 pasos (desde terminal)
@@ -68,7 +68,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Demostración real: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.13.0-dark" alt="Salida real de dotai sync creando reglas y skills en 10 herramientas de IA" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.14.0-dark" alt="Salida real de dotai sync creando reglas y skills en 10 herramientas de IA" width="100%">
 </p>
 
 ## Herramientas soportadas (10 destinos)
@@ -205,6 +205,23 @@ Un nombre de herramienta desconocido da error (una errata nunca oculta una regla
 
 > GitHub Copilot (VS Code y CLI) también lee skills de `.agents/skills/` y `.claude/skills/`, pero elimina las que tienen el mismo nombre (la CLI mira primero `.github/skills/`), así que una skill sincronizada a varias herramientas aparece una sola vez.
 
+### Añadir reglas y skills desde GitHub (`dotai add`)
+
+Reutiliza una regla o skill que alguien haya publicado en GitHub sin copiar archivos a mano:
+
+```bash
+npx @miguelass/dotai add anthropics/skills/skills/pdf          # una carpeta de skill
+npx @miguelass/dotai add usuario/repo/reglas/react.md --as react  # una regla suelta
+npx @miguelass/dotai add https://github.com/usuario/repo/tree/v1.2.0/skills/deploy
+```
+
+Antes de escribir nada, `dotai add` enseña una vista previa (origen, commit exacto, archivos, tamaños y scripts) y pide confirmación; en scripts usa `--yes`. Después, `dotai sync` como siempre.
+
+- **Versión fijada:** la rama o etiqueta se convierte en un commit concreto, y `.dotai/sources.json` guarda el origen, el commit y un hash SHA-256 de cada archivo. Súbelo al repositorio junto con el resto de `.dotai/`.
+- **Revisado:** cada archivo se comprueba contra su hash de git, y se rechaza si contiene Unicode oculto, algo que parezca un secreto, enlaces simbólicos, submódulos, rutas que salgan de la carpeta, más de 100 archivos o más de 2 MiB. Un `SKILL.md` necesita `name` y `description`.
+- **Seguro por defecto:** nunca se ejecuta nada de lo descargado, una regla o skill existente solo se reemplaza con `--force`, y si usas `lock.json` se actualiza. Las skills que traen scripts muestran un aviso claro: léelos antes de fiarte.
+- **Solo GitHub** por ahora. Define `GITHUB_TOKEN` (o `GH_TOKEN`) para repositorios privados o para no chocar con el límite de la API; nunca se guarda ni se muestra. Usa `--ref` para ramas con `/` en el nombre.
+
 ### 3. Sincroniza, compara, vigila y audita
 
 ```bash
@@ -271,6 +288,7 @@ Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidor
 | `dotai ui [-g/--global] [--port <n>] [--no-open]` | Abre el panel visual local (`Safe Sync UI`) para auditar, medir MCPs, aprobar lockfile, migrar y sincronizar |
 | `dotai lock [-g/--global] [--check]` | Genera o verifica los hashes SHA-256 de `.dotai/lock.json` (anti-*MCPoison*) |
 | `dotai init [-g/--global] [--force]` | Crea un directorio `.dotai/` (o `~/.dotai/`) inicial |
+| `dotai add <origen> [-g/--global] [--ref <ref>] [--as <nombre>] [--yes] [--force]` | Añade una regla o skill de GitHub a `.dotai/`, con vista previa, commit fijado y controles de seguridad |
 | `dotai import [-g/--global] [--from <orígenes>] [--force]` | Importa reglas, skills y servidores MCP existentes (todos o filtrados por origen) |
 | `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe] [--update-lock]` | Genera o actualiza los archivos de cada herramienta (bloquea secretos MCP, Unicode oculto y drift de lockfile) |
 | `dotai diff [-g/--global] [--target ...] [--clean]` | Muestra un diff línea a línea de los cambios pendientes |
@@ -291,7 +309,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Miguelas00/dotai@v0.13.0
+      - uses: Miguelas00/dotai@v0.14.0
 ```
 
 Falla si los archivos generados no están al día con `.dotai/` (`dotai sync --check --clean`) o si `dotai audit` encuentra errores (secretos escritos en claro, Unicode oculto, lockfile alterado), y escribe la puntuación en el resumen de la ejecución. Usa la versión de dotai de la etiqueta que pongas, y solo instala Node.js 22 si el Node del runner es anterior a 22.12.
@@ -303,7 +321,7 @@ Falla si los archivos generados no están al día con `.dotai/` (`dotai sync --c
 | `strict` | `false` | Hace que la auditoría falle también con avisos |
 | `targets` | — | Destinos a comprobar, separados por comas; vacío usa `.dotai/config.json` |
 | `working-directory` | `.` | Carpeta que contiene `.dotai/` |
-| `version` | la de la etiqueta | Versión de dotai, p. ej. `0.13.0` o `latest` |
+| `version` | la de la etiqueta | Versión de dotai, p. ej. `0.14.0` o `latest` |
 
 Fuera de GitHub Actions, haz las mismas comprobaciones con `npx @miguelass/dotai sync --check --clean` y `npx @miguelass/dotai audit`; `dotai audit --github` añade por sí solo las marcas y el resumen.
 

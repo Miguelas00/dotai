@@ -1,8 +1,12 @@
 #!/usr/bin/env node
 import os from 'node:os';
+import readline from 'node:readline/promises';
 import { Command } from 'commander';
 import pc from 'picocolors';
 import { emitGithubAuditOutput } from './core/github.js';
+import { createGitHubClient } from './core/github-source.js';
+import { formatAddPreview, runAdd } from './commands/add.js';
+import { DOTAI_DIR_NAME } from './core/loader.js';
 import { runAudit } from './commands/audit.js';
 import { runImport } from './commands/import.js';
 import { runInit } from './commands/init.js';
@@ -58,7 +62,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.13.0');
+  .version('0.14.0');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -557,6 +561,61 @@ program
   });
 
 program
+  .command('add')
+  .description('Add a rule or skill from a GitHub repository to .dotai/ (shows a preview first)')
+  .argument('<source>', 'owner/repo/path, github:owner/repo/path or a https://github.com/... URL')
+  .option('--ref <ref>', 'Branch, tag or commit to add from (default: the repository default branch)')
+  .option('--as <name>', 'Name for the rule or skill in .dotai/')
+  .option('-y, --yes', 'Add without asking for confirmation (needed when not in a terminal)', false)
+  .option('-f, --force', 'Replace an existing rule or skill with the same name', false)
+  .option('-g, --global', 'Add to ~/.dotai/ instead of the project', false)
+  .option('-d, --dir <path>', 'Root directory override')
+  .action(
+    async (
+      sourceArg: string,
+      opts: { ref?: string; as?: string; yes: boolean; force: boolean; global: boolean; dir?: string },
+    ) => {
+      const { rootDir } = resolveRootDir(opts);
+      const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
+      if (!opts.yes && !interactive) {
+        throw new Error('dotai add needs confirmation. Re-run with --yes to add without asking.');
+      }
+      const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || undefined;
+      const result = await runAdd({
+        rootDir,
+        source: sourceArg,
+        ref: opts.ref,
+        as: opts.as,
+        force: opts.force,
+        client: createGitHubClient({ token }),
+        confirm: async (preview) => {
+          console.log(pc.bold(`dotai add — ${preview.kind} "${preview.name}"`));
+          for (const line of formatAddPreview(preview)) {
+            console.log(line.startsWith('! ') ? pc.yellow(line) : line);
+          }
+          console.log('');
+          if (opts.yes) return true;
+          const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+          try {
+            const answer = (await rl.question('Add it? [y/N] ')).trim().toLowerCase();
+            return answer === 'y' || answer === 'yes' || answer === 's' || answer === 'si' || answer === 'sí';
+          } finally {
+            rl.close();
+          }
+        },
+      });
+
+      if (!result.added) {
+        console.log(pc.dim('Nothing added.'));
+        return;
+      }
+      console.log(`${pc.green('+ added')}  ${result.preview.destination} (${result.written.length} file(s))`);
+      console.log(pc.dim(`  Recorded in ${DOTAI_DIR_NAME}/sources.json${result.lockUpdated ? '; lock.json updated' : ''}.`));
+      console.log(`\nRun ${pc.bold(opts.global ? 'dotai sync --global' : 'dotai sync')} to copy it to your AI tools.`);
+    },
+  );
+
+program
   .command('import')
   .description(
     'Import existing rules, skills, and MCP configs from this repository into .dotai/',
@@ -935,7 +994,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.13.0',
+        version: '0.14.0',
       });
 
       console.log(

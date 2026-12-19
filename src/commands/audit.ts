@@ -109,7 +109,7 @@ function countLines(content: string): number {
   return trimmed.split('\n').length;
 }
 
-function parseSkillFrontmatter(raw: string): {
+export function parseSkillFrontmatter(raw: string): {
   valid: boolean;
   hasFrontmatter: boolean;
   hasName: boolean;
