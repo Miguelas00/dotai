@@ -27,13 +27,13 @@ npx @miguelass/dotai ui            # para el proyecto actual
 npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dotai/)
 ```
 
-- **Autodetecta** qué IAs tienes configuradas (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`...).
+- **Autodetecta** qué IAs tienes configuradas (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`, `OpenCode`...).
 - **Migra en 1 clic** de una IA a otra (reglas, skills y MCPs) con vista previa de cambios (`diff`).
 - **Control interactivo:** activa/desactiva servidores MCP en 1 clic, **mide su coste real en tokens (`tools/list`)**, edita reglas al instante, bloquea hashes en `.dotai/lock.json` y aplica **Auto-Fix**.
 - **Semáforo Safe Sync (`0–100`):** bloquea API keys expuestas e inyecciones de Unicode oculto, y señala MCPs sin versión fijada o rutas rotas antes de sincronizar.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.9.1-dark-en" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.13.0-dark-en" alt="Panel visual local de dotai ui mostrando puntuación Safe Sync, detección de secretos, migración en 1 clic y auditoría de drift" width="100%">
 </p>
 
 ## Cómo funciona en 3 pasos (desde terminal)
@@ -114,7 +114,7 @@ Para scripts no interactivos o CI, usa `--on-conflict overwrite|skip|fail`.
 npx @miguelass/dotai init
 ```
 
-O importa automáticamente tus reglas, skills y configuraciones MCP actuales (`CLAUDE.md`, `GEMINI.md`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/mcp.json`, etc.):
+O importa automáticamente tus reglas, skills y configuraciones MCP actuales (`CLAUDE.md`, `GEMINI.md`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/mcp.json`, `opencode.json`, etc.):
 
 ```bash
 npx @miguelass/dotai import
@@ -262,7 +262,7 @@ Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidor
 | **`cursor`** | `~/.cursor/rules/<slug>.mdc` | `~/.cursor/skills/<nombre>/` | `~/.cursor/mcp.json` |
 | **`opencode`** | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skills/<nombre>/` | `~/.config/opencode/opencode.json` |
 
-> **Merge seguro en JSON:** en archivos globales compartidos (como `~/.claude.json` o `~/.gemini/settings.json`), `dotai` **conserva intactos** tu cuenta, tema y preferencias personales, y solo fusiona la sección `mcpServers`. Si un archivo `.toml` (como `~/.codex/config.toml`) no fue creado por `dotai`, te avisa antes de tocarlo.
+> **Merge seguro en JSON:** en archivos globales compartidos (como `~/.claude.json`, `~/.gemini/settings.json` o `~/.config/opencode/opencode.json`), `dotai` **conserva intactos** tu cuenta, tema y preferencias personales, y solo fusiona la sección de MCP (`mcpServers`, o `mcp` en OpenCode). Si un archivo `.toml` (como `~/.codex/config.toml`) no fue creado por `dotai`, te avisa antes de tocarlo.
 
 ## Comandos de la CLI
 
