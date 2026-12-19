@@ -153,3 +153,43 @@ describe('action.yml', () => {
     expect(scriptLines.filter((l) => l.includes('${{'))).toEqual([]);
   });
 });
+
+describe.skipIf(process.platform === 'win32')('action.yml input validation', () => {
+  async function prepare(workdir: string, cwd: string): Promise<number> {
+    const yaml = await fs.readFile(path.join(import.meta.dirname, '..', 'action.yml'), 'utf8');
+    const start = yaml.indexOf('      run: |\n') + '      run: |\n'.length;
+    const end = yaml.indexOf('\n    - name:', start);
+    const script = yaml
+      .slice(start, end)
+      .split('\n')
+      .map((l) => l.slice(8))
+      .join('\n');
+    const { spawnSync } = await import('node:child_process');
+    const res = spawnSync('bash', ['-c', script], {
+      cwd,
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_OUTPUT: path.join(cwd, 'out.txt'),
+        INPUT_VERSION: '',
+        INPUT_PACKAGE: '',
+        INPUT_CHECK_SYNC: 'true',
+        INPUT_AUDIT: 'true',
+        INPUT_STRICT: 'false',
+        INPUT_TARGETS: '',
+        INPUT_WORKDIR: workdir,
+        ACTION_REF: 'main',
+      },
+    });
+    return res.status ?? -1;
+  }
+
+  it('accepts folder names containing two dots and rejects parent-directory segments', async () => {
+    const dir = await tmp();
+    await fs.mkdir(path.join(dir, 'packages', 'foo..bar'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'a', 'b'), { recursive: true });
+    expect(await prepare('packages/foo..bar', dir)).toBe(0);
+    expect(await prepare('a/../a/b', dir)).toBe(1);
+    expect(await prepare('..', path.join(dir, 'a'))).toBe(1);
+    expect(await prepare(dir, dir)).toBe(1);
+  });
+});

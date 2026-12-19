@@ -63,7 +63,7 @@ runs:
         if ! [[ "$INPUT_TARGETS" =~ ^[a-z,]*$ ]]; then
           fail "Input targets must be a comma-separated list of target names."
         fi
-        if [[ "$INPUT_WORKDIR" == /* || "$INPUT_WORKDIR" == *..* || ! -d "$INPUT_WORKDIR" ]]; then
+        if [[ "$INPUT_WORKDIR" == /* || "/$INPUT_WORKDIR/" == */../* || ! -d "$INPUT_WORKDIR" ]]; then
           fail "Input working-directory must be an existing folder inside the repository."
         fi
 
