@@ -114,3 +114,42 @@ describe('audit step summary', () => {
     expect(logged).toEqual([]);
   });
 });
+
+describe('action.yml', () => {
+  const actionPath = path.join(import.meta.dirname, '..', 'action.yml');
+
+  /** Lines inside `run: |` blocks of the composite action. */
+  function runBlockLines(yaml: string): string[] {
+    const lines = yaml.replace(/\r\n/g, '\n').split('\n');
+    const inside: string[] = [];
+    let blockIndent: number | null = null;
+    for (const line of lines) {
+      const indent = line.length - line.trimStart().length;
+      if (blockIndent !== null) {
+        if (line.trim() === '' || indent > blockIndent) {
+          inside.push(line);
+          continue;
+        }
+        blockIndent = null;
+      }
+      const match = /^(\s*)(?:- )?run: \|/.exec(line);
+      if (match) blockIndent = indent;
+    }
+    return inside;
+  }
+
+  it('declares the documented inputs', async () => {
+    const yaml = await fs.readFile(actionPath, 'utf8');
+    for (const input of ['version', 'package', 'check-sync', 'audit', 'strict', 'targets', 'working-directory']) {
+      expect(yaml).toMatch(new RegExp(`^  ${input}:$`, 'm'));
+    }
+    expect(yaml).toMatch(/^\s+using: composite$/m);
+  });
+
+  it('never expands ${{ }} expressions inside shell scripts', async () => {
+    const yaml = await fs.readFile(actionPath, 'utf8');
+    const scriptLines = runBlockLines(yaml);
+    expect(scriptLines.length).toBeGreaterThan(10);
+    expect(scriptLines.filter((l) => l.includes('${{'))).toEqual([]);
+  });
+});
