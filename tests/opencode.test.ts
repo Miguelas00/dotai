@@ -4,7 +4,9 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { generateFilesForTargets } from '../src/adapters/index.js';
 import { renderOpenCodeMcpJson } from '../src/adapters/shared.js';
+import { runImport } from '../src/commands/import.js';
 import { runInit } from '../src/commands/init.js';
+import { detectInstalledTools } from '../src/core/detect.js';
 import { runSync } from '../src/commands/sync.js';
 import { parseTargetsOption, type SourceBundle } from '../src/types.js';
 
@@ -157,5 +159,80 @@ describe('opencode config safety', () => {
     expect(result.files.find((f) => f.file.relativePath === 'opencode.json')?.blockedBy).toBe(
       'opencode.jsonc',
     );
+  });
+});
+
+describe('opencode import and detection', () => {
+  const dirs: string[] = [];
+  afterEach(async () => {
+    await Promise.all(dirs.splice(0).map((d) => fs.rm(d, { recursive: true, force: true })));
+  });
+
+  async function tmp(): Promise<string> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dotai-opencode-import-'));
+    dirs.push(dir);
+    return dir;
+  }
+
+  it('imports MCP servers from opencode.json into the canonical format', async () => {
+    const dir = await tmp();
+    await fs.writeFile(
+      path.join(dir, 'opencode.json'),
+      JSON.stringify({
+        model: 'x',
+        mcp: {
+          local: {
+            type: 'local',
+            command: ['npx', '-y', 'srv'],
+            environment: { K: '{env:TOKEN}' },
+            enabled: true,
+          },
+          remote: {
+            type: 'remote',
+            url: 'https://x.example/{env:P}',
+            headers: { A: 'Bearer {env:T}' },
+          },
+          off: { type: 'local', command: ['echo'], enabled: false },
+          broken: { enabled: true },
+        },
+      }),
+    );
+    const result = await runImport({ rootDir: dir, sources: ['opencode'] });
+    expect(result.importedServers.sort()).toEqual(['local', 'off', 'remote']);
+    const mcp = JSON.parse(await fs.readFile(path.join(dir, '.dotai', 'mcp.json'), 'utf8'));
+    expect(mcp.servers).toEqual({
+      local: { command: 'npx', args: ['-y', 'srv'], env: { K: '${TOKEN}' } },
+      off: { command: 'echo', args: [], disabled: true },
+      remote: { url: 'https://x.example/${P}', headers: { A: 'Bearer ${T}' } },
+    });
+  });
+
+  it('imports skills from .opencode/skills and rules from AGENTS.md', async () => {
+    const dir = await tmp();
+    await fs.mkdir(path.join(dir, '.opencode', 'skills', 'foo'), { recursive: true });
+    await fs.writeFile(
+      path.join(dir, '.opencode', 'skills', 'foo', 'SKILL.md'),
+      '---\nname: foo\ndescription: Foo skill\n---\nDo foo.\n',
+    );
+    await fs.writeFile(path.join(dir, 'AGENTS.md'), '# Rules\n\n- Be nice.\n');
+    const result = await runImport({ rootDir: dir, sources: ['opencode'] });
+    expect(result.importedSkills).toContain('.dotai/skills/foo/SKILL.md');
+    expect(result.importedRules).toContain('.dotai/rules/agents.md');
+  });
+
+  it('detects OpenCode only when opencode.json has MCP servers', async () => {
+    const withMcp = await tmp();
+    await fs.writeFile(
+      path.join(withMcp, 'opencode.json'),
+      JSON.stringify({ mcp: { a: { type: 'local', command: ['x'] } } }),
+    );
+    const without = await tmp();
+    await fs.writeFile(path.join(without, 'opencode.json'), JSON.stringify({ model: 'x' }));
+
+    const found = (await detectInstalledTools(withMcp)).find((t) => t.target === 'opencode');
+    expect(found?.detected).toBe(true);
+    expect(found?.mcpCount).toBe(1);
+    const notFound = (await detectInstalledTools(without)).find((t) => t.target === 'opencode');
+    expect(notFound?.detected).toBe(false);
   });
 });

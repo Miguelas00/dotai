@@ -143,6 +143,77 @@ function extractMcpServers(rawJson: string): Record<string, McpServerConfig> {
   return servers;
 }
 
+/** Converts OpenCode `{env:VAR}` references back into dotai `${VAR}` syntax. */
+function fromOpenCodeEnvRefs(value: string): string {
+  return value.replace(/\{env:([A-Za-z0-9_]+)\}/g, '${$1}');
+}
+
+function mapStringRecord(
+  value: unknown,
+): Record<string, string> | undefined | null {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+    if (typeof v !== 'string') return null;
+    out[k] = fromOpenCodeEnvRefs(v);
+  }
+  return out;
+}
+
+/**
+ * Reads MCP servers from an OpenCode config (`mcp.<name>` entries with
+ * `type: "local" | "remote"`). Entries without a valid type are ignored.
+ */
+export function extractOpenCodeMcpServers(rawJson: string): Record<string, McpServerConfig> {
+  const servers: Record<string, McpServerConfig> = Object.create(null);
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(stripBom(rawJson));
+  } catch {
+    return servers;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return servers;
+  const container = (parsed as Record<string, unknown>).mcp;
+  if (!container || typeof container !== 'object' || Array.isArray(container)) return servers;
+
+  for (const [name, value] of Object.entries(container as Record<string, unknown>)) {
+    if (RESERVED_MCP_SERVER_NAMES.has(name)) continue;
+    if (!value || typeof value !== 'object' || Array.isArray(value)) continue;
+    const entry = value as Record<string, unknown>;
+    let candidate: Record<string, unknown> | null = null;
+
+    if (entry.type === 'local') {
+      const command = entry.command;
+      const env = mapStringRecord(entry.environment);
+      if (
+        !Array.isArray(command) ||
+        command.length === 0 ||
+        !command.every((part) => typeof part === 'string') ||
+        env === null
+      ) {
+        continue;
+      }
+      const parts = (command as string[]).map(fromOpenCodeEnvRefs);
+      candidate = { command: parts[0], args: parts.slice(1) };
+      if (env && Object.keys(env).length > 0) candidate.env = env;
+    } else if (entry.type === 'remote') {
+      const headers = mapStringRecord(entry.headers);
+      if (typeof entry.url !== 'string' || headers === null) continue;
+      candidate = { url: fromOpenCodeEnvRefs(entry.url) };
+      if (headers && Object.keys(headers).length > 0) candidate.headers = headers;
+    } else {
+      continue;
+    }
+
+    if (entry.enabled === false) candidate.disabled = true;
+    const validated = McpServerConfigSchema.safeParse(candidate);
+    if (validated.success) servers[name] = validated.data;
+  }
+
+  return servers;
+}
+
 function stripTomlComment(line: string): string {
   let inDouble = false;
   let inSingle = false;
@@ -539,6 +610,12 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
           slug: 'codex',
           desc: 'Imported from ~/.codex/AGENTS.md',
         },
+        {
+          target: 'opencode',
+          rel: '.config/opencode/AGENTS.md',
+          slug: 'opencode',
+          desc: 'Imported from ~/.config/opencode/AGENTS.md',
+        },
       ]
     : [
         {
@@ -576,6 +653,12 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
           rel: '.github/copilot-instructions.md',
           slug: 'copilot',
           desc: 'Imported from copilot-instructions.md',
+        },
+        {
+          target: 'opencode',
+          rel: 'AGENTS.md',
+          slug: 'agents',
+          desc: 'Imported from AGENTS.md',
         },
       ];
 
@@ -615,6 +698,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'gemini', relRoot: '.gemini/skills' },
         { target: 'cursor', relRoot: '.cursor/skills' },
         { target: 'codex', relRoot: '.codex/skills' },
+        { target: 'opencode', relRoot: '.config/opencode/skills' },
       ]
     : [
         { target: 'claude', relRoot: '.claude/skills' },
@@ -624,6 +708,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'antigravity', relRoot: '.agents/skills' },
         { target: 'antigravity', relRoot: '.agent/skills' },
         { target: 'copilot', relRoot: '.github/skills' },
+        { target: 'opencode', relRoot: '.opencode/skills' },
       ];
 
   const chosenSkillFiles = new Map<
@@ -796,6 +881,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'gemini', rel: '.gemini/settings.json' },
         { target: 'codex', rel: '.codex/config.toml' },
         { target: 'cursor', rel: '.cursor/mcp.json' },
+        { target: 'opencode', rel: '.config/opencode/opencode.json' },
       ]
     : [
         { target: 'cursor', rel: '.cursor/mcp.json' },
@@ -807,6 +893,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'windsurf', rel: '.windsurf/mcp.json' },
         { target: 'cline', rel: '.cline/mcp.json' },
         { target: 'zed', rel: '.zed/settings.json' },
+        { target: 'opencode', rel: 'opencode.json' },
       ];
 
   for (const { target, rel } of mcpSourceEntries) {
@@ -815,7 +902,9 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     if (!raw) continue;
     const found = rel.endsWith('.toml')
       ? extractCodexTomlMcpServers(raw)
-      : extractMcpServers(raw);
+      : target === 'opencode'
+        ? extractOpenCodeMcpServers(raw)
+        : extractMcpServers(raw);
     for (const [name, config] of Object.entries(found)) {
       if (force || !Object.prototype.hasOwnProperty.call(mergedServers, name)) {
         mergedServers[name] = config;
