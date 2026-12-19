@@ -102,6 +102,7 @@ const PROJECT_TARGET_MCP_SPECS: Partial<
   windsurf: { relativePath: '.windsurf/mcp.json' },
   cline: { relativePath: '.cline/mcp.json' },
   zed: { relativePath: '.zed/settings.json', mergeJsonKey: 'context_servers' },
+  opencode: { relativePath: 'opencode.json', mergeJsonKey: 'mcp' },
 };
 
 const GLOBAL_TARGET_MCP_SPECS: Partial<
@@ -115,6 +116,7 @@ const GLOBAL_TARGET_MCP_SPECS: Partial<
     relativePath: '.gemini/antigravity/mcp_config.json',
     mergeJsonKey: 'mcpServers',
   },
+  opencode: { relativePath: '.config/opencode/opencode.json', mergeJsonKey: 'mcp' },
 };
 
 const PROJECT_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
@@ -123,6 +125,7 @@ const PROJECT_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
   copilot: '.github/copilot-instructions.md',
   codex: 'AGENTS.md',
   zed: '.rules',
+  opencode: 'AGENTS.md',
 };
 
 const GLOBAL_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
@@ -130,6 +133,7 @@ const GLOBAL_SINGLE_RULE_FILES: Partial<Record<TargetName, string>> = {
   gemini: '.gemini/GEMINI.md',
   codex: '.codex/AGENTS.md',
   antigravity: '.gemini/GEMINI.md',
+  opencode: '.config/opencode/AGENTS.md',
 };
 
 const PROJECT_IGNORE_FILES: Partial<Record<TargetName, string>> = {

@@ -15,6 +15,7 @@ import { codexAdapter } from './codex.js';
 import { copilotAdapter } from './copilot.js';
 import { cursorAdapter } from './cursor.js';
 import { geminiAdapter } from './gemini.js';
+import { opencodeAdapter } from './opencode.js';
 import { windsurfAdapter } from './windsurf.js';
 import { zedAdapter } from './zed.js';
 
@@ -28,6 +29,7 @@ export const ADAPTERS: Record<TargetName, TargetAdapter> = {
   windsurf: windsurfAdapter,
   cline: clineAdapter,
   zed: zedAdapter,
+  opencode: opencodeAdapter,
 };
 
 export const MULTI_RULE_DIRS: Partial<Record<TargetName, string>> = {
@@ -44,6 +46,7 @@ export const SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
   codex: '.codex/skills',
   antigravity: '.agents/skills',
   copilot: '.github/skills',
+  opencode: '.opencode/skills',
 };
 
 /**
@@ -66,6 +69,7 @@ export const GLOBAL_SKILL_TARGET_DIRS: Partial<Record<TargetName, string>> = {
   gemini: '.gemini/skills',
   codex: '.codex/skills',
   antigravity: '.gemini/config/skills',
+  opencode: '.config/opencode/skills',
 };
 
 export function generateFilesForTargets(

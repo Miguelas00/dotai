@@ -10,6 +10,7 @@ export const SUPPORTED_TARGETS = [
   'windsurf',
   'cline',
   'zed',
+  'opencode',
 ] as const;
 
 export type TargetName = (typeof SUPPORTED_TARGETS)[number];
@@ -22,6 +23,7 @@ export const GLOBAL_SUPPORTED_TARGETS = [
   'gemini',
   'codex',
   'antigravity',
+  'opencode',
 ] as const satisfies readonly TargetName[];
 
 export const TargetNameSchema = z.enum(SUPPORTED_TARGETS);

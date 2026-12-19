@@ -172,9 +172,21 @@ const PROJECT_TOOL_PATHS: Record<TargetName, ToolPathsSpec> = {
     skillDirs: [],
     mcpFiles: [{ rel: '.zed/settings.json', kind: 'json' }],
   },
+  opencode: {
+    ruleDirs: [],
+    ruleFiles: ['AGENTS.md'],
+    skillDirs: ['.opencode/skills'],
+    mcpFiles: [{ rel: 'opencode.json', kind: 'json' }],
+  },
 };
 
 const GLOBAL_TOOL_PATHS: Partial<Record<TargetName, ToolPathsSpec>> = {
+  opencode: {
+    ruleDirs: [],
+    ruleFiles: ['.config/opencode/AGENTS.md'],
+    skillDirs: ['.config/opencode/skills'],
+    mcpFiles: [{ rel: '.config/opencode/opencode.json', kind: 'json' }],
+  },
   antigravity: {
     ruleDirs: [],
     ruleFiles: ['.gemini/GEMINI.md'],
