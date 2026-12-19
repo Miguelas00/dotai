@@ -15,7 +15,7 @@ Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, C
 - **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.12.0" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 10 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.13.0" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 10 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
 </p>
 
 ## La forma más fácil (sin memorizar comandos): `dotai ui`
@@ -68,7 +68,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Demostración real: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.12.0-dark" alt="Salida real de dotai sync creando reglas y skills en 10 herramientas de IA" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.13.0-dark" alt="Salida real de dotai sync creando reglas y skills en 10 herramientas de IA" width="100%">
 </p>
 
 ## Herramientas soportadas (10 destinos)
@@ -275,8 +275,37 @@ Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidor
 | `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe] [--update-lock]` | Genera o actualiza los archivos de cada herramienta (bloquea secretos MCP, Unicode oculto y drift de lockfile) |
 | `dotai diff [-g/--global] [--target ...] [--clean]` | Muestra un diff línea a línea de los cambios pendientes |
 | `dotai status [-g/--global] [--target ...] [--clean]` | Comprueba qué archivos están `synced`, `outdated`, `missing`, `conflict` u `orphan` |
-| `dotai audit [-g/--global] [--target ...] [--mcp-tokens] [--probe-timeout <ms>] [--fix] [--strict] [--json]` | Audita puntuación `0-100`, secretos, Unicode, lockfile, coste MCP (`tools/list`), rutas/scripts e higiene |
+| `dotai audit [-g/--global] [--target ...] [--mcp-tokens] [--probe-timeout <ms>] [--fix] [--strict] [--json \| --github]` | Audita puntuación `0-100`, secretos, Unicode, lockfile, coste MCP (`tools/list`), rutas/scripts e higiene |
 | `dotai watch [-g/--global] [--target ...] [--clean]` | Vigila `.dotai/` (o `~/.dotai/`) y resincroniza al guardar |
+
+### GitHub Action
+
+La Action oficial ejecuta las dos comprobaciones en cualquier repositorio que use dotai, y marca cada problema de la auditoría sobre el archivo afectado en la pull request:
+
+```yaml
+# .github/workflows/dotai.yml
+name: dotai
+on: [pull_request]
+jobs:
+  dotai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Miguelas00/dotai@v0.13.0
+```
+
+Falla si los archivos generados no están al día con `.dotai/` (`dotai sync --check --clean`) o si `dotai audit` encuentra errores (secretos escritos en claro, Unicode oculto, lockfile alterado), y escribe la puntuación en el resumen de la ejecución. Usa la versión de dotai de la etiqueta que pongas, y solo instala Node.js 22 si el Node del runner es anterior a 22.12.
+
+| Entrada | Por defecto | Qué hace |
+| :--- | :--- | :--- |
+| `check-sync` | `true` | Falla si los archivos generados no están al día |
+| `audit` | `true` | Ejecuta `dotai audit` (falla con errores) |
+| `strict` | `false` | Hace que la auditoría falle también con avisos |
+| `targets` | — | Destinos a comprobar, separados por comas; vacío usa `.dotai/config.json` |
+| `working-directory` | `.` | Carpeta que contiene `.dotai/` |
+| `version` | la de la etiqueta | Versión de dotai, p. ej. `0.13.0` o `latest` |
+
+Fuera de GitHub Actions, haz las mismas comprobaciones con `npx @miguelass/dotai sync --check --clean` y `npx @miguelass/dotai audit`; `dotai audit --github` añade por sí solo las marcas y el resumen.
 
 ### Verificación en CI
 

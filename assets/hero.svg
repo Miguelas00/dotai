@@ -18,7 +18,7 @@
   <!-- Header -->
   <text x="28" y="45" class="title">dotai</text>
   <rect x="102" y="24" width="68" height="24" rx="6" fill="#18181b" stroke="#3f3f46" stroke-width="1"/>
-  <text x="136" y="40" class="pill" fill="#d4d4d8" text-anchor="middle">v0.12.0</text>
+  <text x="136" y="40" class="pill" fill="#d4d4d8" text-anchor="middle">v0.13.0</text>
   <text x="184" y="41" class="sub">One .dotai/ folder → 10 AI tools · Safe Sync · Lockfile · Local UI</text>
 
   <!-- Command Pill -->
