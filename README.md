@@ -15,7 +15,7 @@ Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot
 - **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.12.0" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.13.0" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
 </p>
 
 ## Easiest way (zero commands to memorize): `dotai ui`
@@ -27,13 +27,13 @@ npx @miguelass/dotai ui            # current project workspace
 npx @miguelass/dotai ui --global   # global user configs across your PC (~/.dotai/)
 ```
 
-- **Auto-detects** which AI tools are configured on your machine (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`...).
+- **Auto-detects** which AI tools are configured on your machine (`Antigravity`, `Claude Code`, `Cursor`, `Codex`, `Gemini`, `OpenCode`...).
 - **1-Click Migration** from one AI tool to another (rules, skills, and MCP servers) with live diff preview.
 - **Interactive controls:** toggle MCP servers ON/OFF in 1 click, **measure live MCP token tax (`tools/list`)**, quick-edit rules, lock integrity hashes in `.dotai/lock.json`, and run **Auto-Fix**.
 - **Safe Sync Health Score (`0–100`):** blocks exposed MCP API keys and hidden Unicode prompt injections, and flags unpinned MCP packages or broken paths before syncing.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.9.1-dark-en" alt="dotai ui local web dashboard showing Safe Sync health score, secret blocking, 1-click migration, and drift audit" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/ui-preview.png?v=0.13.0-dark-en" alt="dotai ui local web dashboard showing Safe Sync health score, secret blocking, 1-click migration, and drift audit" width="100%">
 </p>
 
 ## How it works in 3 steps (CLI)
@@ -68,7 +68,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Live Demo: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.12.0-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.13.0-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
 </p>
 
 ## Supported Tools (10 Targets)
@@ -114,7 +114,7 @@ For non-interactive scripts or CI, use `--on-conflict overwrite|skip|fail`.
 npx @miguelass/dotai init
 ```
 
-Or import existing rules, skills, and MCP configs (`CLAUDE.md`, `GEMINI.md`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/mcp.json`, etc.) automatically:
+Or import existing rules, skills, and MCP configs (`CLAUDE.md`, `GEMINI.md`, `.gemini/settings.json`, `.cursor/rules/*.mdc`, `.vscode/mcp.json`, `opencode.json`, etc.) automatically:
 
 ```bash
 npx @miguelass/dotai import
@@ -262,7 +262,7 @@ Pass `--global` to any command to manage personal rules, skills, and MCP servers
 | **`cursor`** | `~/.cursor/rules/<slug>.mdc` | `~/.cursor/skills/<name>/` | `~/.cursor/mcp.json` |
 | **`opencode`** | `~/.config/opencode/AGENTS.md` | `~/.config/opencode/skills/<name>/` | `~/.config/opencode/opencode.json` |
 
-> **Safe JSON Merge:** on shared global settings files (such as `~/.claude.json` or `~/.gemini/settings.json`), `dotai` **preserves** your existing account, theme, and personal preferences untouched and only merges the `mcpServers` key. Unmanaged `.toml` files (such as `~/.codex/config.toml`) trigger conflict protection rather than being overwritten.
+> **Safe JSON Merge:** on shared global settings files (such as `~/.claude.json`, `~/.gemini/settings.json` or `~/.config/opencode/opencode.json`), `dotai` **preserves** your existing account, theme, and personal preferences untouched and only merges the MCP section (`mcpServers`, or `mcp` for OpenCode). Unmanaged `.toml` files (such as `~/.codex/config.toml`) trigger conflict protection rather than being overwritten.
 
 ## CLI Commands
 
@@ -275,8 +275,37 @@ Pass `--global` to any command to manage personal rules, skills, and MCP servers
 | `dotai sync [-g/--global] [--target ...] [--dry-run] [--check] [--clean] [--on-conflict ...] [--allow-secrets] [--allow-unsafe] [--update-lock]` | Generate or update target files (blocks secrets, hidden Unicode & lockfile drift by default) |
 | `dotai diff [-g/--global] [--target ...] [--clean]` | Show line-by-line diff of pending changes |
 | `dotai status [-g/--global] [--target ...] [--clean]` | Check which target files are `synced`, `outdated`, `missing`, `conflict`, or `orphan` |
-| `dotai audit [-g/--global] [--target ...] [--mcp-tokens] [--probe-timeout <ms>] [--fix] [--strict] [--json]` | Audit `0-100` score, secrets, Unicode, lockfile, MCP `tools/list` token tax, drift & hygiene |
+| `dotai audit [-g/--global] [--target ...] [--mcp-tokens] [--probe-timeout <ms>] [--fix] [--strict] [--json \| --github]` | Audit `0-100` score, secrets, Unicode, lockfile, MCP `tools/list` token tax, drift & hygiene |
 | `dotai watch [-g/--global] [--target ...] [--clean]` | Watch `.dotai/` (or `~/.dotai/`) and automatically re-sync on save |
+
+### GitHub Action
+
+The official action runs both checks in any repository that uses dotai, and marks each audit problem on the affected file in the pull request:
+
+```yaml
+# .github/workflows/dotai.yml
+name: dotai
+on: [pull_request]
+jobs:
+  dotai:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Miguelas00/dotai@v0.13.0
+```
+
+It fails when generated files are out of sync with `.dotai/` (`dotai sync --check --clean`) or when `dotai audit` finds errors (hardcoded secrets, hidden Unicode, lockfile drift), and writes the audit score to the job summary. It runs the dotai version in the tag you use, and only installs Node.js 22 if the runner's Node is older than 22.12.
+
+| Input | Default | Meaning |
+| :--- | :--- | :--- |
+| `check-sync` | `true` | Fail when generated files are out of sync |
+| `audit` | `true` | Run `dotai audit` (fails on errors) |
+| `strict` | `false` | Make the audit fail on warnings too |
+| `targets` | — | Comma-separated targets to check; empty uses `.dotai/config.json` |
+| `working-directory` | `.` | Folder that contains `.dotai/` |
+| `version` | tag version | dotai version to run, e.g. `0.13.0` or `latest` |
+
+Outside GitHub Actions, run the same checks with `npx @miguelass/dotai sync --check --clean` and `npx @miguelass/dotai audit`; `dotai audit --github` adds the annotations and job summary by itself.
 
 ### CI Drift Check
 

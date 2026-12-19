@@ -2,6 +2,7 @@
 import os from 'node:os';
 import { Command } from 'commander';
 import pc from 'picocolors';
+import { emitGithubAuditOutput } from './core/github.js';
 import { runAudit } from './commands/audit.js';
 import { runImport } from './commands/import.js';
 import { runInit } from './commands/init.js';
@@ -57,7 +58,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.12.0');
+  .version('0.13.0');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -647,6 +648,11 @@ program
   .option('--mcp-tokens', 'Probe active MCP servers (tools/list) to measure live tool-schema token tax', false)
   .option('--probe-timeout <ms>', 'Timeout per MCP probe in milliseconds (500-30000)')
   .option('--json', 'Output audit results as JSON', false)
+  .option(
+    '--github',
+    'Also print GitHub Actions annotations and append a job summary (for CI)',
+    false,
+  )
   .option('-d, --dir <path>', 'Root directory override')
   .action(
     async (opts: {
@@ -657,8 +663,12 @@ program
       mcpTokens: boolean;
       probeTimeout?: string;
       json: boolean;
+      github: boolean;
       dir?: string;
     }) => {
+      if (opts.json && opts.github) {
+        throw new Error('Use either --json or --github, not both.');
+      }
       let probeTimeoutMs: number | undefined;
       if (opts.probeTimeout !== undefined) {
         const parsed = Number(opts.probeTimeout);
@@ -827,6 +837,14 @@ program
         console.log(pc.green(summaryText));
       }
 
+      if (opts.github) {
+        await emitGithubAuditOutput(result, {
+          rootDir,
+          env: process.env,
+          log: (line) => console.log(line),
+        });
+      }
+
       if (failed) {
         process.exitCode = 1;
       }
@@ -917,7 +935,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.12.0',
+        version: '0.13.0',
       });
 
       console.log(
