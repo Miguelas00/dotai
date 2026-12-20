@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Miguelas00/dotai/actions/workflows/ci.yml/badge.svg)](https://github.com/Miguelas00/dotai/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/@miguelass/dotai)](https://www.npmjs.com/package/@miguelass/dotai)
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-dotai%20Sync%20%26%20Audit-blue?logo=github)](https://github.com/marketplace/actions/dotai-sync-audit)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js >= 22.12](https://img.shields.io/badge/node-%3E%3D22.12.0-brightgreen.svg)](https://nodejs.org/)
 
@@ -300,7 +301,7 @@ Usa `--global` en cualquier comando para gestionar tus reglas, skills y servidor
 
 ### GitHub Action
 
-La Action oficial ejecuta las dos comprobaciones en cualquier repositorio que use dotai, y marca cada problema de la auditoría sobre el archivo afectado en la pull request:
+La Action oficial ([**dotai Sync & Audit** en el GitHub Marketplace](https://github.com/marketplace/actions/dotai-sync-audit)) ejecuta las dos comprobaciones en cualquier repositorio que use dotai, y marca cada problema de la auditoría sobre el archivo afectado en la pull request:
 
 ```yaml
 # .github/workflows/dotai.yml
