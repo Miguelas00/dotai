@@ -53,7 +53,10 @@ const SENSITIVE_QUERY_KEYS = new Set([
 const URL_WITH_SCHEME_REGEX = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/i;
 
 export function maskSecretValue(value: string): string {
-  if (value.length <= 8) {
+  // Already masked (text can be redacted more than once): keep it stable.
+  if (/^.{0,4}\*{4}.{0,4}$/.test(value)) return value;
+  // Showing 4 + 4 characters of a short secret would reveal most of it.
+  if (value.length < 16) {
     return '****';
   }
   return `${value.slice(0, 4)}****${value.slice(-4)}`;
@@ -68,6 +71,8 @@ export function isEnvReference(value: string): boolean {
   if (/^\$[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed)) return true;
   if (/^%[A-Za-z_][A-Za-z0-9_]*%$/.test(trimmed)) return true;
   if (/^process\.env\.[A-Za-z_][A-Za-z0-9_]*$/.test(trimmed)) return true;
+  // OpenCode references: {env:VAR}
+  if (/^\{env:[A-Za-z_][A-Za-z0-9_]*\}$/.test(trimmed)) return true;
 
   // Auth header / key=val wrapper containing only an env placeholder (no extra real token text)
   const stripped = trimmed
@@ -75,9 +80,10 @@ export function isEnvReference(value: string): boolean {
     .replace(/\$\{[A-Za-z0-9_.:-]+\}/g, '')
     .replace(/\$[A-Za-z_][A-Za-z0-9_]*/g, '')
     .replace(/%[A-Za-z_][A-Za-z0-9_]*%/g, '')
+    .replace(/\{env:[A-Za-z_][A-Za-z0-9_]*\}/g, '')
     .replace(/^[A-Za-z0-9_.-]+=/, '')
     .trim();
-  if (stripped.length === 0 && /\$\{|[%$]/.test(trimmed)) {
+  if (stripped.length === 0 && /\$\{|[%$]|\{env:/.test(trimmed)) {
     return true;
   }
 

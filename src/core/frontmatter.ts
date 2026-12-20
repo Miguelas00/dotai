@@ -129,9 +129,16 @@ function parseInlineGlobs(raw: string): string[] {
     }
   }
 
-  return splitCommaRespectingQuotes(stripQuotes(trimmed))
-    .map((item) => stripQuotes(item))
-    .filter(Boolean);
+  // Split first, then unquote each item: stripping the outer quotes of
+  // `"a", "b"` first would leave `a", "b` and glue both globs together.
+  const items = splitCommaRespectingQuotes(trimmed).map((item) => item.trim()).filter(Boolean);
+  if (items.length === 1) {
+    // A single quoted string is a comma-separated list too: "src/**/*.ts, tests/**/*.ts"
+    return splitCommaRespectingQuotes(stripQuotes(items[0]!))
+      .map((item) => stripQuotes(item.trim()))
+      .filter(Boolean);
+  }
+  return items.map((item) => stripQuotes(item)).filter(Boolean);
 }
 
 /**

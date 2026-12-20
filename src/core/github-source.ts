@@ -28,6 +28,7 @@ const OWNER_RE = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const REPO_RE = /^[A-Za-z0-9._-]{1,100}$/;
 const REF_RE = /^[A-Za-z0-9._/-]{1,255}$/;
 const SHA_RE = /^[0-9a-f]{40}$/;
+const MAX_BLOB_BYTES = 1024 * 1024;
 
 function validatePathSegments(segments: string[], input: string): void {
   for (const segment of segments) {
@@ -85,7 +86,22 @@ export function parseAddSource(input: string, ref?: string): AddSource {
     if (url.protocol !== 'https:' || url.hostname !== 'github.com') {
       throw new Error(`Only https://github.com sources are supported (got "${input}").`);
     }
-    const parts = url.pathname.split('/').filter((p, i, all) => !(p === '' && (i === 0 || i === all.length - 1)));
+    const parts = url.pathname
+      .split('/')
+      .filter((p, i, all) => !(p === '' && (i === 0 || i === all.length - 1)))
+      .map((segment) => {
+        // Browsers percent-encode spaces and other characters in GitHub links.
+        let decoded: string;
+        try {
+          decoded = decodeURIComponent(segment);
+        } catch {
+          throw new Error(`Invalid source URL "${input}".`);
+        }
+        if (decoded.includes('/') || decoded.includes('\\')) {
+          throw new Error(`Invalid source "${input}": encoded slashes are not allowed in the path.`);
+        }
+        return decoded;
+      });
     const [owner, repo, kind, urlRef, ...rest] = parts;
     if (kind === undefined) return buildSource(input, owner, repo, [], ref);
     if ((kind !== 'tree' && kind !== 'blob') || !urlRef) {
@@ -123,9 +139,10 @@ const TreeSchema = z.object({
 });
 
 export function createGitHubClient(
-  options: { token?: string; fetchImpl?: typeof fetch } = {},
+  options: { token?: string; fetchImpl?: typeof fetch; timeoutMs?: number } = {},
 ): GitHubClient {
   const fetchImpl = options.fetchImpl ?? fetch;
+  const timeoutMs = options.timeoutMs ?? 30_000;
   const api = 'https://api.github.com';
 
   async function request(path: string, accept: string): Promise<Response> {
@@ -137,8 +154,15 @@ export function createGitHubClient(
     if (options.token) headers.Authorization = `Bearer ${options.token}`;
     let res: Response;
     try {
-      res = await fetchImpl(`${api}${path}`, { headers, redirect: 'error' });
+      res = await fetchImpl(`${api}${path}`, {
+        headers,
+        redirect: 'error',
+        signal: AbortSignal.timeout(timeoutMs),
+      });
     } catch (err) {
+      if ((err as Error).name === 'TimeoutError') {
+        throw new Error(`GitHub did not answer: the request timed out after ${Math.round(timeoutMs / 1000)} s.`);
+      }
       throw new Error(`Could not reach GitHub: ${(err as Error).message}`);
     }
     if (res.ok) return res;
@@ -187,7 +211,23 @@ export function createGitHubClient(
     async getBlob(owner, repo, blobSha) {
       if (!SHA_RE.test(blobSha)) throw new Error('Invalid blob id.');
       const res = await request(`/repos/${owner}/${repo}/git/blobs/${blobSha}`, 'application/vnd.github.raw+json');
-      return Buffer.from(await res.arrayBuffer());
+      // dotai add accepts at most 512 KiB per file: never buffer much more than that.
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      if (res.body) {
+        const reader = res.body.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > MAX_BLOB_BYTES) {
+            await reader.cancel();
+            throw new Error('A file in the source is too large to download (over 1 MiB).');
+          }
+          chunks.push(value);
+        }
+      }
+      return Buffer.concat(chunks);
     },
   };
 }

@@ -157,3 +157,20 @@ describe('createGitHubClient', () => {
     ).rejects.toThrow(/commit/);
   });
 });
+
+describe('GitHub client limits', () => {
+  it('gives up on a request that takes too long', async () => {
+    const hanging = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal!.reason));
+      })) as typeof fetch;
+    const client = createGitHubClient({ fetchImpl: hanging, timeoutMs: 50 });
+    await expect(client.resolveCommit('acme', 'skills', 'main')).rejects.toThrow(/timed out/i);
+  });
+
+  it('stops reading a blob that is far larger than dotai accepts', async () => {
+    const huge = (async () => new Response(Buffer.alloc(3 * 1024 * 1024, 97))) as typeof fetch;
+    const client = createGitHubClient({ fetchImpl: huge });
+    await expect(client.getBlob('acme', 'skills', 'a'.repeat(40))).rejects.toThrow(/too large/i);
+  });
+});

@@ -4,6 +4,7 @@ import {
   GENERATED_IGNORE_BANNER,
   GENERATED_MD_BANNER,
   GENERATED_TOML_BANNER,
+  hasGeneratedBanner,
   stripMarkdownBanner,
 } from '../adapters/shared.js';
 import { formatFrontmatter, parseRuleMarkdown, stripBom } from '../core/frontmatter.js';
@@ -55,7 +56,7 @@ async function readIfExists(filePath: string): Promise<string | null> {
 }
 
 function isGeneratedByDotai(content: string): boolean {
-  return content.includes(GENERATED_MD_BANNER);
+  return hasGeneratedBanner(content, GENERATED_MD_BANNER);
 }
 
 async function listSkillFilesRecursive(
@@ -69,7 +70,7 @@ async function listSkillFilesRecursive(
     return [];
   }
 
-  entries.sort((a, b) => a.name.localeCompare(b.name));
+  entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const collected: Array<{ rel: string; content: string; binaryContent?: Buffer }> = [];
 
   for (const entry of entries) {
@@ -731,6 +732,12 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       const slug = slugifyFilename(dirEntry.name);
       const skillPath = path.join(absRoot, dirEntry.name);
       const files = await listSkillFilesRecursive(skillPath, skillPath);
+      // A skill folder whose SKILL.md dotai generated is a copy of .dotai/skills:
+      // its scripts and assets carry no banner, so skip the whole folder.
+      const generatedSkill = files.some(
+        (f) => f.rel === 'SKILL.md' && !f.binaryContent && isGeneratedByDotai(f.content),
+      );
+      if (generatedSkill) continue;
 
       for (const file of files) {
         if (!file.binaryContent && isGeneratedByDotai(file.content)) continue;
@@ -917,7 +924,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
   if (result.importedServers.length > 0 || existingMcpRaw === null) {
     const sortedServers = Object.fromEntries(
-      Object.entries(mergedServers).sort(([a], [b]) => a.localeCompare(b)),
+      Object.entries(mergedServers).sort(([a], [b]) => a.localeCompare(b, 'en')),
     );
     await fs.writeFile(
       mcpPath,

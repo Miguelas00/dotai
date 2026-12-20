@@ -43,7 +43,8 @@ export type AuditFindingCode =
   | 'inactive-target-filter'
   | 'skill-name-mismatch'
   | 'skill-text-not-utf8'
-  | 'mcp-probe-blocked';
+  | 'mcp-probe-blocked'
+  | 'inspect-error';
 
 export interface AuditFinding {
   code: AuditFindingCode;
@@ -94,6 +95,7 @@ const COMBINED_RULE_FILES = new Set<string>([
   '.gemini/GEMINI.md',
   'AGENTS.md',
   '.codex/AGENTS.md',
+  '.config/opencode/AGENTS.md',
   '.github/copilot-instructions.md',
   '.rules',
 ]);
@@ -380,7 +382,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     }
 
     if (
-      file.target === 'codex' &&
+      [file.target, ...(file.sharedTargets ?? [])].includes('codex') &&
       (file.relativePath === 'AGENTS.md' ||
         file.relativePath === '.codex/AGENTS.md') &&
       bytes > CODEX_MAX_BYTES

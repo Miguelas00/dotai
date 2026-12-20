@@ -95,7 +95,7 @@ async function readSkillFilesRecursive(
   currentDir: string,
 ): Promise<SkillFile[]> {
   const entries = await fs.readdir(currentDir, { withFileTypes: true });
-  entries.sort((a, b) => a.name.localeCompare(b.name));
+  entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const collected: SkillFile[] = [];
 
   for (const entry of entries) {
@@ -162,7 +162,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     const markdownFiles = entries
       .filter((entry) => entry.isFile() && /\.(md|mdc)$/i.test(entry.name))
       .map((entry) => entry.name)
-      .sort((a, b) => a.localeCompare(b));
+      .sort((a, b) => a.localeCompare(b, 'en'));
 
     for (const fileName of markdownFiles) {
       const fullPath = path.join(rulesPath, fileName);
@@ -193,7 +193,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     const skillDirs = entries
       .filter((entry) => entry.isDirectory())
       .map((entry) => entry.name)
-      .sort((a, b) => a.localeCompare(b));
+      .sort((a, b) => a.localeCompare(b, 'en'));
 
     for (const dirName of skillDirs) {
       const dirPath = path.join(skillsPath, dirName);

@@ -123,6 +123,12 @@ function extractNodePackageSpec(args: string[]): { spec: string; index: number }
 /** Only an exact semver is pinned: ranges (^1.2.3, ~1.2, >=1, 1.x) float. */
 const EXACT_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?$/i;
 
+/** `@scope/name@^1.2` -> `@scope/name`, `name@latest` -> `name`. */
+function packageName(spec: string): string {
+  const atIdx = spec.startsWith('@') ? spec.indexOf('@', spec.indexOf('/') + 1) : spec.indexOf('@');
+  return atIdx > 0 ? spec.slice(0, atIdx) : spec;
+}
+
 function isPinnedNpmPackage(spec: string): boolean {
   const atIdx = spec.startsWith('@') ? spec.indexOf('@', spec.indexOf('/') + 1) : spec.indexOf('@');
   if (atIdx <= 0) return false;
@@ -200,7 +206,7 @@ export function scanMcpSupplyChain(
           code: 'mcp-unpinned-package',
           severity: 'warn',
           location: `args[${pkg.index}]`,
-          message: `Server "${serverName}" runs unpinned package "${pkg.spec}" via ${baseCmd}. Pin a concrete version (e.g. "${pkg.spec.replace(/@(latest|next|canary|beta|alpha|\*)$/i, '')}@1.2.3") to prevent supply-chain rug pulls.`,
+          message: `Server "${serverName}" runs unpinned package "${pkg.spec}" via ${baseCmd}. Pin a concrete version (e.g. "${packageName(pkg.spec)}@1.2.3") to prevent supply-chain rug pulls.`,
         });
       }
     } else if (UV_RUNNERS.has(baseCmd)) {
