@@ -44,3 +44,13 @@ describe('hidden Unicode', () => {
     expect(scanHiddenUnicode('Ready ✔\uFE0F')).toEqual([]);
   });
 });
+
+describe('no false alarms for ordinary shell options', () => {
+  it.each([
+    ['pwsh', ['-NonInteractive', '-File', 'server.ps1']],
+    ['powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'server.ps1']],
+    ['bash', ['server.sh', '--verbose']],
+  ])('does not flag %s %j', (command, args) => {
+    expect(codes(command, args)).not.toContain('mcp-dangerous-shell');
+  });
+});

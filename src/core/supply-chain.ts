@@ -43,10 +43,16 @@ const INLINE_CODE_FLAGS: Record<string, Set<string>> = {
   perl: new Set(['-e', '-E']),
 };
 
-/** Combined short flags such as `-lc` or `-ec` that still contain `-c`. */
-function isShellExecFlag(arg: string): boolean {
+const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh']);
+
+/**
+ * `-c`, `/c`, `-Command`... and, for POSIX shells only, combined short flags
+ * such as `-lc` or `-ec` (PowerShell's `-NonInteractive` must not match).
+ */
+function isShellExecFlag(baseCmd: string, arg: string): boolean {
   const lower = arg.toLowerCase();
-  return SHELL_EXEC_FLAGS.has(lower) || /^-[a-z]*c[a-z]*$/.test(lower);
+  if (SHELL_EXEC_FLAGS.has(lower)) return true;
+  return POSIX_SHELLS.has(baseCmd) && /^-[a-z]{0,4}c[a-z]{0,4}$/.test(arg);
 }
 
 const DANGEROUS_ARG_PATTERN =
@@ -167,7 +173,7 @@ export function scanMcpSupplyChain(
 
     const baseCmd = normalizeCommandBase(server.command);
     const hasShellExecFlag = SHELL_COMMANDS.has(baseCmd)
-      ? server.args.some(isShellExecFlag)
+      ? server.args.some((arg) => isShellExecFlag(baseCmd, arg))
       : server.args.some((arg) => INLINE_CODE_FLAGS[baseCmd]?.has(arg.toLowerCase()) ?? false);
     const dangerousArgIdx = server.args.findIndex((arg) =>
       DANGEROUS_ARG_PATTERN.test(arg),
