@@ -1,7 +1,7 @@
 {
   "name": "@miguelass/dotai",
   "version": "0.14.1",
-  "description": "Single source of truth to sync project or global AI coding rules, skills, and MCP server configs across Cursor, Claude Code, Gemini CLI, GitHub Copilot, Codex, Antigravity, Windsurf, Cline, Zed, and OpenCode, with a local UI, safety audit, and GitHub Action.",
+  "description": "Single source of truth to sync project or global AI coding rules, skills, and MCP server configs across Cursor, Claude Code, Gemini CLI, GitHub Copilot, Codex, Antigravity, Windsurf, Cline, Zed, and OpenCode, with a local UI, safety audit, GitHub Action, and rules and skills added from GitHub.",
   "type": "module",
   "bin": {
     "dotai": "dist/cli.js"
@@ -43,6 +43,7 @@
     "zed",
     "rules",
     "skills",
+    "agent-skills",
     "dotfiles"
   ],
   "author": "Miguelas00",

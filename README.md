@@ -49,6 +49,8 @@ npx @miguelass/dotai ui --global   # global user configs across your PC (~/.dota
    npx @miguelass/dotai audit     # 0-100 health score, token budgets, secrets & broken paths
    ```
 
+**Reuse what others share:** `npx @miguelass/dotai add owner/repo/path` brings a rule or skill from GitHub into `.dotai/`, with a preview and safety checks ([details](#add-rules-and-skills-from-github-dotai-add)).
+
 ### Migrate from one AI tool to another (per-project or user-wide with `--global`)
 
 If you already configured one AI tool (for example **Antigravity**) and want to copy its rules, skills, and MCPs to another (for example **Claude Code**):
