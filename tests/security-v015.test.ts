@@ -54,3 +54,15 @@ describe('no false alarms for ordinary shell options', () => {
     expect(codes(command, args)).not.toContain('mcp-dangerous-shell');
   });
 });
+
+describe('combined shell flags are not bypassed', () => {
+  it.each([
+    ['bash', ['-Ec', 'run']],
+    ['bash', ['-abefhc', 'run']],
+    ['dash', ['-ec', 'run']],
+    ['ksh', ['-c', 'run']],
+    ['/bin/sh', ['-xc', 'run']],
+  ])('flags %s %j', (command, args) => {
+    expect(codes(command, args)).toContain('mcp-dangerous-shell');
+  });
+});

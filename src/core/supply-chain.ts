@@ -14,6 +14,9 @@ const SHELL_COMMANDS = new Set([
   'sh',
   'bash',
   'zsh',
+  'dash',
+  'ksh',
+  'ash',
   'cmd',
   'cmd.exe',
   'powershell',
@@ -43,7 +46,7 @@ const INLINE_CODE_FLAGS: Record<string, Set<string>> = {
   perl: new Set(['-e', '-E']),
 };
 
-const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh']);
+const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
 
 /**
  * `-c`, `/c`, `-Command`... and, for POSIX shells only, combined short flags
@@ -52,7 +55,7 @@ const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh']);
 function isShellExecFlag(baseCmd: string, arg: string): boolean {
   const lower = arg.toLowerCase();
   if (SHELL_EXEC_FLAGS.has(lower)) return true;
-  return POSIX_SHELLS.has(baseCmd) && /^-[a-z]{0,4}c[a-z]{0,4}$/.test(arg);
+  return POSIX_SHELLS.has(baseCmd) && /^-[a-z]*c[a-z]*$/i.test(arg);
 }
 
 const DANGEROUS_ARG_PATTERN =
