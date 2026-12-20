@@ -349,3 +349,17 @@ describe('global Cursor MCP cleanup', () => {
     expect(Object.keys(after.mcpServers)).toEqual(['mine']);
   });
 });
+
+describe.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('assertNoSymlinkInPath', () => {
+  it('does not treat an unreadable folder as missing', async () => {
+    const { assertNoSymlinkInPath } = await import('../src/core/safe-path.js');
+    const root = await tmp('dotai-sec-perm-');
+    await fs.mkdir(path.join(root, 'locked'));
+    await fs.chmod(path.join(root, 'locked'), 0o000);
+    try {
+      await expect(assertNoSymlinkInPath(root, path.join(root, 'locked', 'x', 'file.md'))).rejects.toThrow(/EACCES|permission/i);
+    } finally {
+      await fs.chmod(path.join(root, 'locked'), 0o755);
+    }
+  });
+});

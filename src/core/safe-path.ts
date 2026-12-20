@@ -22,8 +22,11 @@ export async function assertNoSymlinkInPath(rootDir: string, target: string): Pr
     let stat;
     try {
       stat = await fs.lstat(current);
-    } catch {
-      return; // the rest does not exist yet, so it cannot be a link
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      // Only "does not exist" ends the walk; anything else (EACCES...) must not pass silently.
+      if (code === 'ENOENT' || code === 'ENOTDIR') return;
+      throw err;
     }
     if (stat.isSymbolicLink()) {
       const shown = path.relative(root, current).split(path.sep).join('/');
