@@ -49,6 +49,8 @@ npx @miguelass/dotai ui --global   # para tus herramientas en todo el PC (~/.dot
    npx @miguelass/dotai audit     # puntuación 0-100, tokens, secretos y rutas/scripts rotos
    ```
 
+**Reutiliza lo que comparten otros:** `npx @miguelass/dotai add usuario/repo/ruta` trae una regla o skill de GitHub a `.dotai/`, con vista previa y controles de seguridad ([detalles](#añadir-reglas-y-skills-desde-github-dotai-add)).
+
 ### Migrar de una IA a otra (por proyecto o en todo tu PC con `--global`)
 
 Si ya tienes configurada una IA (por ejemplo **Antigravity**) y quieres pasar tus reglas, skills y MCPs a otra (por ejemplo **Claude Code**):
