@@ -123,8 +123,9 @@ async function readSources(file: string): Promise<SourcesFile> {
   let raw: string;
   try {
     raw = await fs.readFile(file, 'utf8');
-  } catch {
-    return { version: 1, entries: {} };
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { version: 1, entries: {} };
+    throw new Error(`Cannot read ${DOTAI_DIR_NAME}/${SOURCES_FILE_NAME}: ${(err as Error).message}`);
   }
   let json: unknown;
   try {
@@ -342,31 +343,40 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
     return { added: false, preview, written: [], lockUpdated: false };
   }
 
-  if (exists && kind === 'skill') {
-    await fs.rm(destAbs, { recursive: true, force: true });
-  }
+  // Move any previous version aside, so a failure half-way can put it back.
+  const backup = exists ? `${destAbs}.dotai-add-backup-${process.pid}-${Date.now()}` : null;
+  if (backup) await fs.rename(destAbs, backup);
   const written: string[] = [];
   const hashes: Record<string, string> = {};
-  for (const file of files) {
-    const data = file.binary
-      ? file.content
-      : Buffer.from(file.content.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
-    const target = kind === 'rule' ? destAbs : path.join(destAbs, ...file.rel.split('/'));
-    await fs.mkdir(path.dirname(target), { recursive: true });
-    await fs.writeFile(target, data);
-    hashes[file.rel] = sha256(data);
-    written.push(kind === 'rule' ? destRel : `${destRel}/${file.rel}`);
-  }
+  try {
+    for (const file of files) {
+      const data = file.binary
+        ? file.content
+        : Buffer.from(file.content.toString('utf8').replace(/\r\n/g, '\n'), 'utf8');
+      const target = kind === 'rule' ? destAbs : path.join(destAbs, ...file.rel.split('/'));
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await fs.writeFile(target, data);
+      hashes[file.rel] = sha256(data);
+      written.push(kind === 'rule' ? destRel : `${destRel}/${file.rel}`);
+    }
 
-  sources.entries[destRel.slice(DOTAI_DIR_NAME.length + 1)] = {
-    source: sourceLabel,
-    path: prefix,
-    ref,
-    commit,
-    files: hashes,
-  };
-  const sorted = Object.fromEntries(Object.entries(sources.entries).sort(([a], [b]) => a.localeCompare(b)));
-  await fs.writeFile(sourcesPath, `${JSON.stringify({ version: 1, entries: sorted }, null, 2)}\n`, 'utf8');
+    sources.entries[destRel.slice(DOTAI_DIR_NAME.length + 1)] = {
+      source: sourceLabel,
+      path: prefix,
+      ref,
+      commit,
+      files: hashes,
+    };
+    const sorted = Object.fromEntries(
+      Object.entries(sources.entries).sort(([a], [b]) => a.localeCompare(b, 'en')),
+    );
+    await fs.writeFile(sourcesPath, `${JSON.stringify({ version: 1, entries: sorted }, null, 2)}\n`, 'utf8');
+  } catch (err) {
+    await fs.rm(destAbs, { recursive: true, force: true });
+    if (backup) await fs.rename(backup, destAbs);
+    throw err;
+  }
+  if (backup) await fs.rm(backup, { recursive: true, force: true });
 
   // Refresh lock.json only when it was clean: re-signing it would silently
   // approve changes nobody reviewed.

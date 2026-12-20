@@ -31,8 +31,10 @@ export function startWatch(options: WatchOptions): WatchHandle {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let running = false;
   let queued = false;
+  let closed = false;
 
   const triggerSync = async (): Promise<void> => {
+    if (closed) return;
     if (running) {
       queued = true;
       return;
@@ -71,12 +73,16 @@ export function startWatch(options: WatchOptions): WatchHandle {
       void triggerSync();
     }, debounceMs);
   });
+  // e.g. the .dotai/ folder is deleted or becomes unreadable: report it instead of crashing.
+  watcher.on('error', (err) => options.onError?.(err));
 
   // Initial sync on start
   void triggerSync();
 
   return {
     close() {
+      closed = true;
+      queued = false;
       if (timer) clearTimeout(timer);
       watcher.close();
     },

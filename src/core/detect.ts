@@ -12,7 +12,7 @@ import {
 } from '../commands/sync.js';
 import { DOTAI_DIR_NAME, loadSourceBundle } from './loader.js';
 import { readLockfile, verifyLockfile, type LockDriftItem } from './lockfile.js';
-import { redactMcpConfig, type SecretFinding } from './secrets.js';
+import { redactMcpConfig, redactSecretsInText, type SecretFinding } from './secrets.js';
 import {
   GLOBAL_SUPPORTED_TARGETS,
   SUPPORTED_TARGETS,
@@ -430,9 +430,11 @@ export async function inspectDotaiState(
   }
   const lockDrift = existingLock ? verifyLockfile(bundle, existingLock) : [];
   let audit: AuditResult;
+  let auditError: string | undefined;
   try {
     audit = await runAudit({ rootDir: resolvedRoot, scope });
-  } catch {
+  } catch (err) {
+    auditError = err instanceof Error ? err.message : String(err);
     audit = {
       score: 0,
       budgets: [],
@@ -451,6 +453,7 @@ export async function inspectDotaiState(
     };
   }
   let syncResult: SyncResult;
+  let syncError: string | undefined;
   try {
     syncResult = await runSync({
       rootDir: resolvedRoot,
@@ -458,10 +461,12 @@ export async function inspectDotaiState(
       dryRun: true,
       onConflict: 'skip',
     });
-  } catch {
+  } catch (err) {
+    syncError = err instanceof Error ? err.message : String(err);
     syncResult = {
       files: [],
-      outOfSync: false,
+      // Unknown is not "in sync": make the dashboard show that something is wrong.
+      outOfSync: true,
       hasConflicts: false,
       blockedBySecrets: false,
       secretFindings: [],
@@ -471,6 +476,17 @@ export async function inspectDotaiState(
       lockDrift: [],
       legacyOrphans: [],
     };
+  }
+
+  for (const [what, message] of [['dotai audit', auditError], ['dotai sync', syncError]] as const) {
+    if (!message) continue;
+    audit.findings.unshift({
+      code: 'inspect-error',
+      severity: 'error',
+      file: DOTAI_DIR_NAME,
+      message: `${what} could not run: ${redactSecretsInText(message)}`,
+    });
+    audit.summary.errors += 1;
   }
 
   const rules: DashboardRuleSummary[] = bundle.rules.map((rule) => {

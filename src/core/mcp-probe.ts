@@ -1,6 +1,7 @@
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import fsSync from 'node:fs';
 import path from 'node:path';
+import { redactSecretsInText } from './secrets.js';
 import {
   isHttpMcpServer,
   type McpConfig,
@@ -93,8 +94,9 @@ function summarizeTools(
 
 function sanitizeErrorMessage(err: unknown): string {
   const msg = err instanceof Error ? err.message : String(err);
-  // Strip any accidental URL credentials if fetch error includes URL
-  return msg.replace(/(https?:\/\/)[^@\s]+@/gi, '$1***@').slice(0, 240);
+  // Strip any accidental URL credentials if fetch error includes URL, and
+  // tokens a server may echo back in its own error text.
+  return redactSecretsInText(msg.replace(/(https?:\/\/)[^@\s]+@/gi, '$1***@')).slice(0, 240);
 }
 
 const WIN_CMD_META_REGEX = /[&|<>^%\r\n!]/;
@@ -518,7 +520,7 @@ async function probeHttpServer(
 
   let parsedUrl: URL;
   try {
-    parsedUrl = new URL(server.url);
+    parsedUrl = new URL(resolveEnvPlaceholders(server.url));
     if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
       throw new Error(`Unsupported URL protocol "${parsedUrl.protocol}".`);
     }
@@ -570,6 +572,17 @@ async function probeHttpServer(
     if (!initRes.ok) {
       throw new Error(`HTTP ${initRes.status} on MCP initialize.`);
     }
+    await initRes.body?.cancel();
+
+    // The MCP lifecycle requires this notification before any other request.
+    const notifRes = await fetch(parsedUrl.toString(), {
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify({ jsonrpc: '2.0', method: 'notifications/initialized' }),
+      signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'error',
+    });
+    await notifRes.body?.cancel();
 
     const listRes = await fetch(parsedUrl.toString(), {
       method: 'POST',
@@ -635,7 +648,7 @@ export async function probeMcpServers(
   const timeoutMs = clampTimeout(options?.timeoutMs);
   const includeDisabled = Boolean(options?.includeDisabled);
   const entries = Object.entries(mcp.servers).sort(([a], [b]) =>
-    a.localeCompare(b),
+    a.localeCompare(b, 'en'),
   );
 
   const serverResults: McpProbeServerResult[] = [];

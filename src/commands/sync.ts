@@ -12,6 +12,7 @@ import {
   GENERATED_IGNORE_BANNER,
   GENERATED_MD_BANNER,
   GENERATED_TOML_BANNER,
+  hasGeneratedBanner,
   stripMarkdownBanner,
 } from '../adapters/shared.js';
 import { DOTAI_DIR_NAME, isBinaryBuffer, loadSourceBundle } from '../core/loader.js';
@@ -177,7 +178,7 @@ async function writeManagedServersState(
   dotaiDir: string,
   serverNames: Set<string>,
 ): Promise<void> {
-  const sorted = Array.from(serverNames).sort((a, b) => a.localeCompare(b));
+  const sorted = Array.from(serverNames).sort((a, b) => a.localeCompare(b, 'en'));
   const statePath = path.join(dotaiDir, SYNC_STATE_FILE_NAME);
   const nextRaw = `${JSON.stringify({ managedServers: sorted }, null, 2)}\n`;
   try {
@@ -244,7 +245,7 @@ function tryMergeJsonKey(
 
   const mergedSection = Object.fromEntries(
     Object.entries({ ...existingSection, ...generatedSection }).sort(([a], [b]) =>
-      a.localeCompare(b),
+      a.localeCompare(b, 'en'),
     ),
   );
 
@@ -263,11 +264,11 @@ function isManagedByDotai(
   previouslyManagedServers: Set<string>,
 ): boolean {
   if (file.kind === 'ignore') {
-    return existingContent.includes(GENERATED_IGNORE_BANNER);
+    return hasGeneratedBanner(existingContent, GENERATED_IGNORE_BANNER);
   }
   if (file.kind === 'mcp') {
     if (file.relativePath.endsWith('.toml')) {
-      return existingContent.includes(GENERATED_TOML_BANNER);
+      return hasGeneratedBanner(existingContent, GENERATED_TOML_BANNER);
     }
     let parsed: unknown;
     try {
@@ -299,7 +300,7 @@ function isManagedByDotai(
         knownServerNames.has(srvName) || previouslyManagedServers.has(srvName),
     );
   }
-  return existingContent.includes(GENERATED_MD_BANNER);
+  return hasGeneratedBanner(existingContent, GENERATED_MD_BANNER);
 }
 
 async function listFilesRecursive(
@@ -443,7 +444,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     );
     const rawSkillMd = await readNormalized(skillMdPath);
     const managed =
-      rawSkillMd !== null && rawSkillMd.includes(GENERATED_MD_BANNER);
+      rawSkillMd !== null && hasGeneratedBanner(rawSkillMd, GENERATED_MD_BANNER);
     skillDirManagedCache.set(cacheKey, managed);
     return managed;
   };
@@ -676,13 +677,22 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     const singleRuleFiles =
       scope === 'global' ? GLOBAL_SINGLE_RULE_FILES : PROJECT_SINGLE_RULE_FILES;
 
+    // Files such as AGENTS.md are shared (codex + opencode): never clean one that
+    // an enabled target outside this --target selection still generates.
+    const otherTargets = bundle.config.targets.filter((t) => !selectedTargets.includes(t));
+    const neededByOtherTargets = new Set(
+      otherTargets.length > 0
+        ? generateFilesForTargets(bundle, otherTargets, scope).map((f) => f.relativePath)
+        : [],
+    );
+
     for (const target of selectedTargets) {
       const singleRuleRel = singleRuleFiles[target];
-      if (singleRuleRel && !expectedPaths.has(singleRuleRel)) {
+      if (singleRuleRel && !expectedPaths.has(singleRuleRel) && !neededByOtherTargets.has(singleRuleRel)) {
         expectedPaths.add(singleRuleRel);
         const fullPath = path.join(bundle.rootDir, ...singleRuleRel.split('/'));
         const existing = await readNormalized(fullPath);
-        if (existing && existing.includes(GENERATED_MD_BANNER)) {
+        if (existing && hasGeneratedBanner(existing, GENERATED_MD_BANNER)) {
           outOfSync = true;
           if (shouldWrite) {
             pendingWrites.push(async () => {
@@ -708,7 +718,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
           expectedPaths.add(ignoreRel);
           const fullPath = path.join(bundle.rootDir, ...ignoreRel.split('/'));
           const existing = await readNormalized(fullPath);
-          if (existing && existing.includes(GENERATED_IGNORE_BANNER)) {
+          if (existing && hasGeneratedBanner(existing, GENERATED_IGNORE_BANNER)) {
             outOfSync = true;
             if (shouldWrite) {
               pendingWrites.push(async () => {
@@ -748,7 +758,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
           const fullPath = path.join(absDir, entry.name);
           const existing = await readNormalized(fullPath);
-          if (!existing || !existing.includes(GENERATED_MD_BANNER)) continue;
+          if (!existing || !hasGeneratedBanner(existing, GENERATED_MD_BANNER)) continue;
 
           outOfSync = true;
           if (shouldWrite) {
@@ -814,7 +824,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
           cachedBuffers.set(subRel, null);
           cachedContents.set(subRel, existing);
           const skillSlug = subRel.split('/')[0];
-          if (skillSlug && existing.includes(GENERATED_MD_BANNER)) {
+          if (skillSlug && hasGeneratedBanner(existing, GENERATED_MD_BANNER)) {
             managedSkillSlugs.add(skillSlug);
           }
         }
@@ -828,7 +838,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
           const existing = cachedContents.get(subRel) ?? null;
           const existingBuf = cachedBuffers.get(subRel) ?? null;
           const isManagedFile =
-            (existing !== null && existing.includes(GENERATED_MD_BANNER)) ||
+            (existing !== null && hasGeneratedBanner(existing, GENERATED_MD_BANNER)) ||
             managedSkillSlugs.has(skillSlug);
           if (!isManagedFile || (existing === null && existingBuf === null)) continue;
 
@@ -952,7 +962,7 @@ async function findLegacyOrphans(
       for (const entry of entries) {
         if (!entry.isFile() || !/\.(md|mdc)$/i.test(entry.name)) continue;
         const content = await readNormalized(path.join(absDir, entry.name));
-        if (content?.includes(GENERATED_MD_BANNER)) found.push(`${legacy.rules}/${entry.name}`);
+        if (content != null && hasGeneratedBanner(content, GENERATED_MD_BANNER)) found.push(`${legacy.rules}/${entry.name}`);
       }
     }
 
@@ -967,7 +977,7 @@ async function findLegacyOrphans(
       for (const entry of entries) {
         if (!entry.isDirectory()) continue;
         const content = await readNormalized(path.join(absRoot, entry.name, 'SKILL.md'));
-        if (content?.includes(GENERATED_MD_BANNER)) {
+        if (content != null && hasGeneratedBanner(content, GENERATED_MD_BANNER)) {
           found.push(`${legacy.skills}/${entry.name}/SKILL.md`);
         }
       }

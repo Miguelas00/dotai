@@ -31,7 +31,7 @@ function canonicalizeValue(value: unknown): unknown {
   if (value !== null && typeof value === 'object') {
     const record = value as Record<string, unknown>;
     const sorted: Record<string, unknown> = {};
-    for (const key of Object.keys(record).sort((a, b) => a.localeCompare(b))) {
+    for (const key of Object.keys(record).sort((a, b) => a.localeCompare(b, 'en'))) {
       const val = record[key];
       if (val !== undefined) {
         sorted[key] = canonicalizeValue(val);
@@ -56,7 +56,7 @@ export function computeTextHash(content: string): string {
 
 export function buildLockfile(bundle: SourceBundle): DotaiLockfile {
   const mcpEntries = Object.entries(bundle.mcp.servers)
-    .sort(([a], [b]) => a.localeCompare(b))
+    .sort(([a], [b]) => a.localeCompare(b, 'en'))
     .map(([name, cfg]) => [name, computeCanonicalHash(cfg)] as const);
 
   const skillEntries: Array<[string, string]> = [];
@@ -68,7 +68,7 @@ export function buildLockfile(bundle: SourceBundle): DotaiLockfile {
       skillEntries.push([`${skill.slug}/${file.relativePath}`, hash]);
     }
   }
-  skillEntries.sort(([a], [b]) => a.localeCompare(b));
+  skillEntries.sort(([a], [b]) => a.localeCompare(b, 'en'));
 
   return {
     lockVersion: 1,
@@ -127,7 +127,7 @@ function diffHashMaps(
 ): LockDriftItem[] {
   const allKeys = Array.from(
     new Set([...Object.keys(expected), ...Object.keys(actual)]),
-  ).sort((a, b) => a.localeCompare(b));
+  ).sort((a, b) => a.localeCompare(b, 'en'));
 
   const drift: LockDriftItem[] = [];
   for (const id of allKeys) {
