@@ -7,6 +7,7 @@ import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
 import {
   LOCKFILE_NAME,
   readLockfile,
+  unapprovedMcpServers,
   verifyLockfile,
 } from '../core/lockfile.js';
 import {
@@ -40,7 +41,9 @@ export type AuditFindingCode =
   | 'mcp-token-tax'
   | 'mcp-tool-count'
   | 'inactive-target-filter'
-  | 'skill-name-mismatch';
+  | 'skill-name-mismatch'
+  | 'skill-text-not-utf8'
+  | 'mcp-probe-blocked';
 
 export interface AuditFinding {
   code: AuditFindingCode;
@@ -467,9 +470,11 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   }
 
   const lockfile = await readLockfile(bundle.dotaiDir);
+  let unapprovedMcp: string[] = [];
   if (lockfile !== null) {
     const lockRelFile = `${DOTAI_DIR_NAME}/${LOCKFILE_NAME}`;
     const drift = verifyLockfile(bundle, lockfile);
+    unapprovedMcp = unapprovedMcpServers(drift);
     for (const item of drift) {
       const label = item.kind === 'mcp' ? 'MCP server' : 'Skill file';
       findings.push({
@@ -482,7 +487,14 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   }
 
   let mcpProbe: McpTokenTaxReport | undefined;
-  if (options.mcpTokens) {
+  if (options.mcpTokens && unapprovedMcp.length > 0) {
+    findings.push({
+      code: 'mcp-probe-blocked',
+      severity: 'error',
+      file: mcpRelFile,
+      message: `MCP probe skipped: ${unapprovedMcp.map((s) => `"${s}"`).join(', ')} changed since ${DOTAI_DIR_NAME}/${LOCKFILE_NAME} was approved. dotai will not start servers you have not approved; review them and run \`dotai lock\`.`,
+    });
+  } else if (options.mcpTokens) {
     mcpProbe = await probeMcpServers(bundle.mcp, {
       timeoutMs: options.probeTimeoutMs,
       cwd: bundle.rootDir,
@@ -588,8 +600,16 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
   for (const skill of bundle.skills) {
     for (const skillFile of skill.files) {
-      if (skillFile.binaryContent) continue;
+      if (skillFile.binaryContent && !skillFile.content) continue;
       const displayPath = `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/${skillFile.relativePath}`;
+      if (skillFile.binaryContent) {
+        findings.push({
+          code: 'skill-text-not-utf8',
+          severity: 'warn',
+          file: displayPath,
+          message: `${displayPath} should be text but contains NUL or invalid UTF-8 bytes. It is still checked for hidden Unicode; re-save it as UTF-8.`,
+        });
+      }
 
       const unicodeHits = scanHiddenUnicode(skillFile.content);
       for (const hit of unicodeHits) {

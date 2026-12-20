@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { isHttpMcpServer, type McpConfig } from '../types.js';
+import { redactSecretsInText } from './secrets.js';
 
 export interface SupplyChainFinding {
   server: string;
@@ -164,7 +165,7 @@ export function scanMcpSupplyChain(
         code: 'mcp-dangerous-shell',
         severity: 'warn',
         location: dangerousArgIdx !== -1 ? `args[${dangerousArgIdx}]` : 'command',
-        message: `Server "${serverName}" spawns a shell command wrapper ("${server.command} ${server.args.join(' ')}"). Prefer invoking the MCP executable directly without shell evaluation.`,
+        message: `Server "${serverName}" spawns a shell command wrapper ("${redactSecretsInText(`${server.command} ${server.args.join(' ')}`)}"). Prefer invoking the MCP executable directly without shell evaluation.`,
       });
     }
 

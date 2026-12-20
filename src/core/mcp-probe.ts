@@ -325,6 +325,9 @@ async function probeStdioServer(
       const reader = new StdoutRpcReader();
       let sentToolsList = false;
 
+      // A server that exits or closes its input early makes writes fail with
+      // EPIPE; without a listener that error would crash dotai itself.
+      child.stdin.on('error', () => {});
       child.on('error', (err) => {
         finish({
           server: serverName,
@@ -487,6 +490,25 @@ function parseHttpRpcPayload(
   }
 }
 
+/** Reads a response body, stopping as soon as it passes `limit` bytes. */
+async function readBodyWithLimit(res: Response, limit: number): Promise<string> {
+  if (!res.body) return '';
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > limit) {
+      await reader.cancel();
+      throw new Error('MCP server HTTP response exceeded 4 MiB safety limit.');
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
 async function probeHttpServer(
   serverName: string,
   server: McpHttpServer,
@@ -539,6 +561,8 @@ async function probeHttpServer(
         },
       }),
       signal: AbortSignal.timeout(timeoutMs),
+      // Never forward the configured headers (API keys, session ids) to another host.
+      redirect: 'error',
     });
 
     const sessionId = initRes.headers.get('mcp-session-id');
@@ -557,16 +581,14 @@ async function probeHttpServer(
         params: {},
       }),
       signal: AbortSignal.timeout(timeoutMs),
+      redirect: 'error',
     });
 
     if (!listRes.ok) {
       throw new Error(`HTTP ${listRes.status} on MCP tools/list.`);
     }
 
-    const bodyText = await listRes.text();
-    if (Buffer.byteLength(bodyText, 'utf8') > MAX_BUFFER_BYTES) {
-      throw new Error('MCP server HTTP response exceeded 4 MiB safety limit.');
-    }
+    const bodyText = await readBodyWithLimit(listRes, MAX_BUFFER_BYTES);
 
     const rpc = parseHttpRpcPayload(
       listRes.headers.get('content-type') ?? '',

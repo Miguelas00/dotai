@@ -1,0 +1,35 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
+
+/**
+ * Throws if `target` is outside `rootDir`, or if any existing path segment
+ * between them (including `target` itself) is a symbolic link.
+ *
+ * `rootDir` and its parents are never inspected: a project that lives inside a
+ * symlinked folder (macOS /tmp, mounted volumes) keeps working. Only links that
+ * sit inside the project, where a cloned repository could plant them, are refused.
+ */
+export async function assertNoSymlinkInPath(rootDir: string, target: string): Promise<void> {
+  const root = path.resolve(rootDir);
+  const rel = path.relative(root, path.resolve(target));
+  if (rel === '') return;
+  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+    throw new Error(`Refusing to write outside ${root}: ${target}`);
+  }
+  let current = root;
+  for (const segment of rel.split(path.sep)) {
+    current = path.join(current, segment);
+    let stat;
+    try {
+      stat = await fs.lstat(current);
+    } catch {
+      return; // the rest does not exist yet, so it cannot be a link
+    }
+    if (stat.isSymbolicLink()) {
+      const shown = path.relative(root, current).split(path.sep).join('/');
+      throw new Error(
+        `Refusing to write through "${shown}": it is a symbolic link. dotai never follows links inside the project; remove it or replace it with a real folder or file.`,
+      );
+    }
+  }
+}

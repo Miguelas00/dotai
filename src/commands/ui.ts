@@ -8,6 +8,7 @@ import { compactDiffLines, computeLineDiff } from '../core/diff.js';
 import { inspectDotaiState, runMigration } from '../core/detect.js';
 import { formatFrontmatter, parseRuleMarkdown, stripBom } from '../core/frontmatter.js';
 import { loadSourceBundle } from '../core/loader.js';
+import { readLockfile, unapprovedMcpServers, verifyLockfile } from '../core/lockfile.js';
 import { probeMcpServers } from '../core/mcp-probe.js';
 import { redactSecretsInText } from '../core/secrets.js';
 import { renderUiHtml } from '../ui/page.js';
@@ -47,6 +48,7 @@ function sendJson(res: ServerResponse, statusCode: number, payload: unknown): vo
   res.writeHead(statusCode, {
     'Content-Type': 'application/json; charset=utf-8',
     'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
   });
   res.end(body);
 }
@@ -55,8 +57,35 @@ function sendHtml(res: ServerResponse, statusCode: number, html: string): void {
   res.writeHead(statusCode, {
     'Content-Type': 'text/html; charset=utf-8',
     'Cache-Control': 'no-store',
+    // The dashboard listens on a predictable local port: never let another site frame it.
+    'X-Frame-Options': 'DENY',
+    'Content-Security-Policy': "frame-ancestors 'none'",
+    'X-Content-Type-Options': 'nosniff',
   });
   res.end(html);
+}
+
+/**
+ * The dashboard never needs generated file contents back from sync/migrate, and
+ * they can contain the user's own secrets: return metadata only.
+ */
+function withoutFileContents<T>(result: T): T {
+  const strip = (files: unknown): unknown =>
+    Array.isArray(files)
+      ? files.map((entry: { file?: Record<string, unknown>; previousContent?: string }) => {
+          const { previousContent: _prev, file, ...rest } = entry;
+          const { content: _c, binaryContent: _b, ...meta } = file ?? {};
+          return { ...rest, file: meta };
+        })
+      : files;
+  const obj = result as Record<string, unknown>;
+  const out: Record<string, unknown> = { ...obj };
+  if ('files' in obj) out.files = strip(obj.files);
+  if (obj.sync && typeof obj.sync === 'object') {
+    const sync = obj.sync as Record<string, unknown>;
+    out.sync = { ...sync, files: strip(sync.files) };
+  }
+  return out as T;
 }
 
 function isAllowedHostHeader(hostHeader: string | undefined): boolean {
@@ -352,12 +381,12 @@ export async function startUiServer(
             }
             sendJson(res, 409, {
               error: `Safe Sync blocked: ${reasons.join(', ')} detected.`,
-              ...result,
+              ...withoutFileContents(result),
             });
             return;
           }
 
-          sendJson(res, 200, result);
+          sendJson(res, 200, withoutFileContents(result));
           return;
         }
 
@@ -547,19 +576,23 @@ export async function startUiServer(
             existingRule?.filePath ??
             path.join(bundle.dotaiDir, bundle.config.rulesDir, `${slug}.md`);
 
-          let description = slug;
-          let globs: string[] = [];
-          let alwaysApply = true;
-
+          // The editor only changes the body. Keep an existing header byte for byte so
+          // keys the editor does not know (targets, exclude, quoted globs) survive.
+          let fm = formatFrontmatter({ description: slug, globs: [], alwaysApply: true });
           if (existingRule) {
-            const rawExisting = await fs.readFile(existingRule.filePath, 'utf8');
-            const parsed = parseRuleMarkdown(rawExisting, slug);
-            description = parsed.description;
-            globs = parsed.globs;
-            alwaysApply = parsed.alwaysApply;
+            const rawExisting = stripBom(await fs.readFile(existingRule.filePath, 'utf8')).replace(/\r\n/g, '\n');
+            const header = /^---\n[\s\S]*?\n---(?=\n|$)/.exec(rawExisting);
+            if (header) {
+              fm = header[0];
+            } else {
+              const parsed = parseRuleMarkdown(rawExisting, slug);
+              fm = formatFrontmatter({
+                description: parsed.description,
+                globs: parsed.globs,
+                alwaysApply: parsed.alwaysApply,
+              });
+            }
           }
-
-          const fm = formatFrontmatter({ description, globs, alwaysApply });
           const cleanBody = body.content.replace(/\r\n/g, '\n').trimEnd();
           const finalFile = cleanBody ? `${fm}\n\n${cleanBody}\n` : `${fm}\n`;
 
@@ -586,6 +619,14 @@ export async function startUiServer(
 
         if (pathname === '/api/mcp/probe') {
           const bundle = await loadSourceBundle(rootDir);
+          const lock = await readLockfile(bundle.dotaiDir);
+          const unapproved = lock ? unapprovedMcpServers(verifyLockfile(bundle, lock)) : [];
+          if (unapproved.length > 0) {
+            sendJson(res, 409, {
+              error: `MCP probe blocked: ${unapproved.join(', ')} changed since lock.json was approved. Review and approve with Lock first.`,
+            });
+            return;
+          }
           const timeoutMs =
             typeof body.timeoutMs === 'number' ? body.timeoutMs : undefined;
           const report = await probeMcpServers(bundle.mcp, {
@@ -643,12 +684,12 @@ export async function startUiServer(
             }
             sendJson(res, 409, {
               error: `Safe Sync blocked: ${reasons.join(', ')} detected.`,
-              ...result,
+              ...withoutFileContents(result),
             });
             return;
           }
 
-          sendJson(res, 200, result);
+          sendJson(res, 200, withoutFileContents(result));
           return;
         }
       }
@@ -656,7 +697,7 @@ export async function startUiServer(
       sendJson(res, 404, { error: 'Not found.' });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      sendJson(res, 400, { error: message });
+      sendJson(res, 400, { error: redactSecretsInText(message) });
     }
   });
 

@@ -44,6 +44,7 @@ export function startWatch(options: WatchOptions): WatchHandle {
         targets: options.targets,
         scope: options.scope,
         clean: options.clean,
+        onConflict: 'skip',
       });
       options.onSync?.(result);
     } catch (err) {

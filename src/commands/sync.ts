@@ -25,6 +25,7 @@ import {
 import type { ConflictDecision, SyncConflictInfo } from '../core/prompt.js';
 import { scanMcpSecrets, type SecretFinding } from '../core/secrets.js';
 import { scanHiddenUnicode } from '../core/unicode.js';
+import { assertNoSymlinkInPath } from '../core/safe-path.js';
 import type { GeneratedFile, SyncScope, TargetName } from '../types.js';
 
 export type FileSyncStatus =
@@ -110,7 +111,7 @@ const PROJECT_TARGET_MCP_SPECS: Partial<
 const GLOBAL_TARGET_MCP_SPECS: Partial<
   Record<TargetName, { relativePath: string; mergeJsonKey?: string }>
 > = {
-  cursor: { relativePath: '.cursor/mcp.json' },
+  cursor: { relativePath: '.cursor/mcp.json', mergeJsonKey: 'mcpServers' },
   claude: { relativePath: '.claude.json', mergeJsonKey: 'mcpServers' },
   gemini: { relativePath: '.gemini/settings.json', mergeJsonKey: 'mcpServers' },
   codex: { relativePath: '.codex/config.toml' },
@@ -349,7 +350,8 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
   }
   for (const skill of bundle.skills) {
     for (const skillFile of skill.files) {
-      if (skillFile.binaryContent) continue;
+      // Real binary assets have no text; text files with stray bytes still carry it.
+      if (skillFile.binaryContent && !skillFile.content) continue;
       const hits = scanHiddenUnicode(skillFile.content);
       if (hits.length > 0) {
         unicodeFindings.push({
@@ -895,6 +897,18 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
 
   const abortedByFail = conflictPolicy === 'fail' && hasConflicts;
   if (shouldWrite && !abortedByFail) {
+    // A cloned repository could plant links (e.g. `.claude -> ~/.ssh`). In the
+    // project scope, refuse before writing anything. Global mode is the user's own
+    // home, where dotfile managers legitimately symlink these folders.
+    if (scope === 'project') {
+      for (const entry of files) {
+        if (entry.status === 'unchanged' || entry.status === 'conflict') continue;
+        const rel = entry.status === 'imported' && entry.file.sourceRelativePath
+          ? `${DOTAI_DIR_NAME}/${entry.file.sourceRelativePath}`
+          : entry.file.relativePath;
+        await assertNoSymlinkInPath(bundle.rootDir, path.join(bundle.rootDir, ...rel.split('/')));
+      }
+    }
     for (const writeTask of pendingWrites) {
       await writeTask();
     }

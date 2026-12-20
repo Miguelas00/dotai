@@ -8,8 +8,16 @@ import {
   type GitHubClient,
   type GitTreeEntry,
 } from '../core/github-source.js';
-import { DOTAI_DIR_NAME, isBinaryBuffer, loadSourceBundle, slugifyFilename } from '../core/loader.js';
-import { readLockfile } from '../core/lockfile.js';
+import {
+  DOTAI_DIR_NAME,
+  isBinaryBuffer,
+  isTextLikePath,
+  loadSourceBundle,
+  slugifyFilename,
+} from '../core/loader.js';
+import { readLockfile, verifyLockfile } from '../core/lockfile.js';
+import { assertNoSymlinkInPath } from '../core/safe-path.js';
+import type { SyncScope } from '../types.js';
 import { redactSecretsInText } from '../core/secrets.js';
 import { scanHiddenUnicode } from '../core/unicode.js';
 import { parseSkillFrontmatter } from './audit.js';
@@ -56,6 +64,8 @@ export interface AddOptions {
   ref?: string;
   as?: string;
   force?: boolean;
+  /** 'global' allows symlinked folders inside ~ (dotfile managers); default 'project' */
+  scope?: SyncScope;
   client: GitHubClient;
   confirm: (preview: AddPreview) => Promise<boolean>;
 }
@@ -137,7 +147,12 @@ interface DownloadedFile {
 }
 
 function checkContent(file: DownloadedFile, label: string): void {
-  if (file.binary) return;
+  if (file.binary) {
+    if (file.script || isTextLikePath(file.rel)) {
+      throw new Error(`${label}: should be text but is not valid UTF-8 text (NUL or invalid bytes). Not added.`);
+    }
+    return;
+  }
   const text = file.content.toString('utf8');
   if (scanHiddenUnicode(text).length > 0) {
     throw new Error(`${label}: contains hidden Unicode characters (possible prompt injection). Not added.`);
@@ -154,7 +169,10 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   if (!(await pathExists(dotaiDir))) {
     throw new Error(`No ${DOTAI_DIR_NAME}/ folder here. Run "dotai init" first.`);
   }
-  const { config } = await loadSourceBundle(rootDir);
+  const bundle = await loadSourceBundle(rootDir);
+  const { config } = bundle;
+  const existingLock = await readLockfile(dotaiDir);
+  const lockWasClean = existingLock !== null && verifyLockfile(bundle, existingLock).length === 0;
 
   const source = parseAddSource(options.source, options.ref);
   const sourceLabel = `github:${source.owner}/${source.repo}`;
@@ -175,6 +193,7 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
     if (!/\.(md|mdc)$/i.test(prefix)) {
       throw new Error(`"${prefix}" is not a Markdown rule (.md or .mdc) or a skill folder.`);
     }
+    if (exact.mode === '120000') throw new Error(`Refusing "${prefix}": symbolic links are not allowed.`);
     kind = 'rule';
     entries = [{ entry: exact, rel: path.posix.basename(prefix) }];
     name = validateName(options.as ?? slugifyFilename(path.posix.basename(prefix)), 'rule name');
@@ -241,6 +260,10 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   } catch {
     destStat = null;
   }
+  if (options.scope !== 'global') {
+    await assertNoSymlinkInPath(rootDir, destAbs);
+    await assertNoSymlinkInPath(rootDir, path.join(dotaiDir, SOURCES_FILE_NAME));
+  }
   if (destStat?.isSymbolicLink()) {
     throw new Error(`${destRel} is a symbolic link. dotai add never writes through links; remove it first.`);
   }
@@ -273,6 +296,11 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   }
 
   const warnings: string[] = [];
+  if (existingLock !== null && !lockWasClean) {
+    warnings.push(
+      `${DOTAI_DIR_NAME}/lock.json already has unapproved changes, so it will not be updated. Review them with "dotai audit" and run "dotai lock".`,
+    );
+  }
   if (kind === 'skill') {
     const skillMd = files.find((f) => f.rel === 'SKILL.md');
     const fm = parseSkillFrontmatter(skillMd?.content.toString('utf8') ?? '');
@@ -340,8 +368,10 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   const sorted = Object.fromEntries(Object.entries(sources.entries).sort(([a], [b]) => a.localeCompare(b)));
   await fs.writeFile(sourcesPath, `${JSON.stringify({ version: 1, entries: sorted }, null, 2)}\n`, 'utf8');
 
+  // Refresh lock.json only when it was clean: re-signing it would silently
+  // approve changes nobody reviewed.
   let lockUpdated = false;
-  if (await readLockfile(dotaiDir)) {
+  if (lockWasClean) {
     await runLock({ rootDir });
     lockUpdated = true;
   }
