@@ -154,6 +154,11 @@ function diffHashMaps(
   return drift;
 }
 
+/** MCP servers that were added or changed since lock.json was approved. */
+export function unapprovedMcpServers(drift: LockDriftItem[]): string[] {
+  return drift.filter((d) => d.kind === 'mcp' && d.change !== 'removed').map((d) => d.id);
+}
+
 export function verifyLockfile(
   bundle: SourceBundle,
   lockfile: DotaiLockfile,

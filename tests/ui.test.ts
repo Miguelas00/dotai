@@ -323,7 +323,7 @@ describe('dotai ui server & 1-click migration', () => {
       const blockedBody = (await blockedSync.json()) as { blockedByLockDrift: boolean };
       expect(blockedBody.blockedByLockDrift).toBe(true);
 
-      // Probe active MCP server over HTTP via /api/mcp/probe
+      // Probe via /api/mcp/probe is refused while lock.json shows drift...
       const probeRes = await fetch(`${server.url}/api/mcp/probe`, {
         method: 'POST',
         headers: {
@@ -332,13 +332,8 @@ describe('dotai ui server & 1-click migration', () => {
         },
         body: JSON.stringify({ scope: 'project' }),
       });
-      expect(probeRes.status).toBe(200);
-      const probeBody = (await probeRes.json()) as {
-        totalTools: number;
-        totalEstimatedTokens: number;
-      };
-      expect(probeBody.totalTools).toBe(1);
-      expect(probeBody.totalEstimatedTokens).toBeGreaterThan(0);
+      // ...but never starts or contacts MCP servers that changed since the lock was approved
+      expect(probeRes.status).toBe(409);
 
       // Approve lock and sync again -> 200 OK
       await fetch(`${server.url}/api/lock`, {
@@ -358,6 +353,22 @@ describe('dotai ui server & 1-click migration', () => {
         body: JSON.stringify({ scope: 'project', targets: ['claude'] }),
       });
       expect(okSync.status).toBe(200);
+
+      const approvedProbe = await fetch(`${server.url}/api/mcp/probe`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Dotai-Token': server.csrfToken,
+        },
+        body: JSON.stringify({ scope: 'project' }),
+      });
+      expect(approvedProbe.status).toBe(200);
+      const probeBody = (await approvedProbe.json()) as {
+        totalTools: number;
+        totalEstimatedTokens: number;
+      };
+      expect(probeBody.totalTools).toBe(1);
+      expect(probeBody.totalEstimatedTokens).toBeGreaterThan(0);
     } finally {
       await new Promise<void>((resolve) => mockMcpHttp.close(() => resolve()));
     }

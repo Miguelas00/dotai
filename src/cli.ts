@@ -62,7 +62,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.14.1');
+  .version('0.14.2');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -575,7 +575,7 @@ program
       sourceArg: string,
       opts: { ref?: string; as?: string; yes: boolean; force: boolean; global: boolean; dir?: string },
     ) => {
-      const { rootDir } = resolveRootDir(opts);
+      const { rootDir, scope } = resolveRootDir(opts);
       const interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY);
       if (!opts.yes && !interactive) {
         throw new Error('dotai add needs confirmation. Re-run with --yes to add without asking.');
@@ -587,6 +587,7 @@ program
         ref: opts.ref,
         as: opts.as,
         force: opts.force,
+        scope,
         client: createGitHubClient({ token }),
         confirm: async (preview) => {
           console.log(pc.bold(`dotai add — ${preview.kind} "${preview.name}"`));
@@ -994,7 +995,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.14.1',
+        version: '0.14.2',
       });
 
       console.log(

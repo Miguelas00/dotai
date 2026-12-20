@@ -25,6 +25,17 @@ async function fileExists(filePath: string): Promise<boolean> {
   }
 }
 
+/** Extensions that should always hold text: instructions, configs and scripts. */
+export const TEXT_LIKE_EXTENSIONS = new Set([
+  '.md', '.mdc', '.markdown', '.txt', '.json', '.jsonc', '.yaml', '.yml', '.toml',
+  '.sh', '.bash', '.zsh', '.fish', '.py', '.js', '.mjs', '.cjs', '.ts', '.ps1',
+  '.psm1', '.rb', '.pl', '.php', '.bat', '.cmd', '.lua',
+]);
+
+export function isTextLikePath(filePath: string): boolean {
+  return TEXT_LIKE_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
 export function isBinaryBuffer(buf: Buffer): boolean {
   const sampleLen = Math.min(buf.length, 8192);
   for (let i = 0; i < sampleLen; i += 1) {
@@ -97,7 +108,10 @@ async function readSkillFilesRecursive(
       if (isBinaryBuffer(buf)) {
         collected.push({
           relativePath: rel,
-          content: '',
+          // A text file with a stray NUL or invalid UTF-8 byte is still copied
+          // byte for byte, but keeps a decoded copy so the Unicode and secret
+          // scanners cannot be skipped with a single bad byte.
+          content: isTextLikePath(rel) ? buf.toString('utf8') : '',
           binaryContent: buf,
         });
       } else {
