@@ -138,6 +138,13 @@ describe('action.yml', () => {
     return inside;
   }
 
+  it('has the Marketplace metadata: a distinct name, description and branding', async () => {
+    const yaml = await fs.readFile(actionPath, 'utf8');
+    expect(yaml).toMatch(/^name: dotai Sync & Audit$/m);
+    expect(yaml).toMatch(/^description: .{20,125}$/m);
+    expect(yaml).toMatch(/^branding:\n  icon: [a-z-]+\n  color: [a-z]+$/m);
+  });
+
   it('declares the documented inputs', async () => {
     const yaml = await fs.readFile(actionPath, 'utf8');
     for (const input of ['version', 'package', 'check-sync', 'audit', 'strict', 'targets', 'working-directory']) {
