@@ -15,7 +15,7 @@ Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot
 - **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.14.0" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.14.1" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
 </p>
 
 ## Easiest way (zero commands to memorize): `dotai ui`
@@ -68,7 +68,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Live Demo: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.14.0-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.14.1-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
 </p>
 
 ## Supported Tools (10 Targets)
@@ -309,7 +309,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Miguelas00/dotai@v0.14.0
+      - uses: Miguelas00/dotai@v0.14.1
 ```
 
 It fails when generated files are out of sync with `.dotai/` (`dotai sync --check --clean`) or when `dotai audit` finds errors (hardcoded secrets, hidden Unicode, lockfile drift), and writes the audit score to the job summary. It runs the dotai version in the tag you use, and only installs Node.js 22 if the runner's Node is older than 22.12.
@@ -321,7 +321,7 @@ It fails when generated files are out of sync with `.dotai/` (`dotai sync --chec
 | `strict` | `false` | Make the audit fail on warnings too |
 | `targets` | — | Comma-separated targets to check; empty uses `.dotai/config.json` |
 | `working-directory` | `.` | Folder that contains `.dotai/` |
-| `version` | tag version | dotai version to run, e.g. `0.14.0` or `latest` |
+| `version` | tag version | dotai version to run, e.g. `0.14.1` or `latest` |
 
 Outside GitHub Actions, run the same checks with `npx @miguelass/dotai sync --check --clean` and `npx @miguelass/dotai audit`; `dotai audit --github` adds the annotations and job summary by itself.
 

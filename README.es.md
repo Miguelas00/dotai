@@ -15,7 +15,7 @@ Cada asistente de programación (Claude Code, Cursor, Gemini CLI, Antigravity, C
 - **Con `dotai`:** editas una vez en `.dotai/`, ejecutas `dotai sync`, y todas tus IAs quedan sincronizadas al instante.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.14.0" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 10 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.14.1" alt="Arquitectura de dotai: una carpeta .dotai sincronizada a 10 herramientas de IA con panel visual local, Safe Sync y auditoría de drift" width="100%">
 </p>
 
 ## La forma más fácil (sin memorizar comandos): `dotai ui`
@@ -68,7 +68,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Demostración real: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.14.0-dark" alt="Salida real de dotai sync creando reglas y skills en 10 herramientas de IA" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.14.1-dark" alt="Salida real de dotai sync creando reglas y skills en 10 herramientas de IA" width="100%">
 </p>
 
 ## Herramientas soportadas (10 destinos)
@@ -309,7 +309,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Miguelas00/dotai@v0.14.0
+      - uses: Miguelas00/dotai@v0.14.1
 ```
 
 Falla si los archivos generados no están al día con `.dotai/` (`dotai sync --check --clean`) o si `dotai audit` encuentra errores (secretos escritos en claro, Unicode oculto, lockfile alterado), y escribe la puntuación en el resumen de la ejecución. Usa la versión de dotai de la etiqueta que pongas, y solo instala Node.js 22 si el Node del runner es anterior a 22.12.
@@ -321,7 +321,7 @@ Falla si los archivos generados no están al día con `.dotai/` (`dotai sync --c
 | `strict` | `false` | Hace que la auditoría falle también con avisos |
 | `targets` | — | Destinos a comprobar, separados por comas; vacío usa `.dotai/config.json` |
 | `working-directory` | `.` | Carpeta que contiene `.dotai/` |
-| `version` | la de la etiqueta | Versión de dotai, p. ej. `0.14.0` o `latest` |
+| `version` | la de la etiqueta | Versión de dotai, p. ej. `0.14.1` o `latest` |
 
 Fuera de GitHub Actions, haz las mismas comprobaciones con `npx @miguelass/dotai sync --check --clean` y `npx @miguelass/dotai audit`; `dotai audit --github` añade por sí solo las marcas y el resumen.
 
