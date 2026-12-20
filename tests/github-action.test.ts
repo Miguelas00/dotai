@@ -153,6 +153,28 @@ describe('action.yml', () => {
     expect(yaml).toMatch(/^\s+using: composite$/m);
   });
 
+  it('pins every third-party action to a full commit SHA', async () => {
+    const files = [
+      actionPath,
+      path.join(import.meta.dirname, '..', '.github', 'workflows', 'ci.yml'),
+      path.join(import.meta.dirname, '..', '.github', 'workflows', 'publish.yml'),
+      path.join(import.meta.dirname, '..', '.github', 'workflows', 'codeql.yml'),
+    ];
+    for (const file of files) {
+      const yaml = await fs.readFile(file, 'utf8');
+      const uses = [...yaml.matchAll(/uses:\s*([^\s#]+)/g)].map((m) => m[1]!).filter((u) => !u.startsWith('./'));
+      expect(uses.length, file).toBeGreaterThan(0);
+      for (const ref of uses) expect(ref, file).toMatch(/@[0-9a-f]{40}$/);
+    }
+  });
+
+  it('gives CI workflows read-only repository permissions by default', async () => {
+    for (const name of ['ci.yml', 'codeql.yml']) {
+      const yaml = await fs.readFile(path.join(import.meta.dirname, '..', '.github', 'workflows', name), 'utf8');
+      expect(yaml.replace(/\r\n/g, '\n'), name).toMatch(/^permissions:\n  contents: read$/m);
+    }
+  });
+
   it('never expands ${{ }} expressions inside shell scripts', async () => {
     const yaml = await fs.readFile(actionPath, 'utf8');
     const scriptLines = runBlockLines(yaml);
@@ -162,7 +184,7 @@ describe('action.yml', () => {
 });
 
 describe.skipIf(process.platform === 'win32')('action.yml input validation', () => {
-  async function prepare(workdir: string, cwd: string): Promise<number> {
+  async function prepare(workdir: string, cwd: string, extra: Record<string, string> = {}): Promise<number> {
     const yaml = await fs.readFile(path.join(import.meta.dirname, '..', 'action.yml'), 'utf8');
     const start = yaml.indexOf('      run: |\n') + '      run: |\n'.length;
     const end = yaml.indexOf('\n    - name:', start);
@@ -185,10 +207,44 @@ describe.skipIf(process.platform === 'win32')('action.yml input validation', () 
         INPUT_TARGETS: '',
         INPUT_WORKDIR: workdir,
         ACTION_REF: 'main',
+        ...extra,
       },
     });
     return res.status ?? -1;
   }
+
+  async function outputs(cwd: string): Promise<string> {
+    return fs.readFile(path.join(cwd, 'out.txt'), 'utf8').catch(() => '');
+  }
+
+  it('uses the version in package.json when the action is pinned by commit SHA', async () => {
+    const dir = await tmp();
+    const actionDir = path.join(dir, 'action');
+    await fs.mkdir(actionDir);
+    await fs.writeFile(path.join(actionDir, 'package.json'), JSON.stringify({ version: '9.8.7' }));
+    const status = await prepare('.', dir, { ACTION_REF: 'a'.repeat(40), ACTION_PATH: actionDir });
+    expect(status).toBe(0);
+    expect(await outputs(dir)).toContain('package=@miguelass/dotai@9.8.7\n');
+  });
+
+  it('still uses latest for branch refs', async () => {
+    const dir = await tmp();
+    expect(await prepare('.', dir, { ACTION_REF: 'main', ACTION_PATH: dir })).toBe(0);
+    expect(await outputs(dir)).toContain('package=@miguelass/dotai@latest\n');
+  });
+
+  it('rejects a package input with line breaks (no injection into GITHUB_OUTPUT)', async () => {
+    const dir = await tmp();
+    expect(await prepare('.', dir, { INPUT_PACKAGE: 'x\nneeds-node=false' })).toBe(1);
+    expect(await outputs(dir)).not.toContain('needs-node=false\nneeds-node');
+  });
+
+  it('rejects Windows-style absolute or backslash working directories', async () => {
+    const dir = await tmp();
+    await fs.mkdir(path.join(dir, 'a'), { recursive: true });
+    expect(await prepare('C:\\Windows', dir)).toBe(1);
+    expect(await prepare('a\\..\\..', dir)).toBe(1);
+  });
 
   it('accepts folder names containing two dots and rejects parent-directory segments', async () => {
     const dir = await tmp();
