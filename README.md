@@ -16,7 +16,7 @@ Every AI coding assistant (Claude Code, Cursor, Gemini CLI, Antigravity, Copilot
 - **With `dotai`:** edit once inside `.dotai/`, run `dotai sync`, and every AI tool stays in sync automatically.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.14.2" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/hero.svg?v=0.15.0" alt="dotai architecture: one .dotai folder synced to 10 AI tools with local UI, Safe Sync, and drift audit" width="100%">
 </p>
 
 ## Easiest way (zero commands to memorize): `dotai ui`
@@ -71,7 +71,7 @@ npx @miguelass/dotai sync --global --target claude
 ## Live Demo: `dotai sync`
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.14.2-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
+  <img src="https://raw.githubusercontent.com/Miguelas00/dotai/main/assets/demo-sync.svg?v=0.15.0-dark" alt="dotai sync terminal output across 10 AI tools" width="100%">
 </p>
 
 ## Supported Tools (10 Targets)
@@ -252,7 +252,7 @@ Before propagating files, `dotai` deterministically checks security, drift, and 
 - **Live MCP Token Tax measurer (`--mcp-tokens`, `warn`):** safely probes active stdio/HTTP MCP servers (`shell: false`, strict timeout) via `tools/list` to count exposed tools and pre-prompt schema tokens (warns past >40 tools or >10,000 tokens).
 - **Hardcoded MCP secret guard (`error`)**: scans `.dotai/mcp.json` for API tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), `Authorization` headers, and URL credentials. If an active server contains a hardcoded secret, **`dotai sync` blocks writing** so credentials aren't replicated across targets (use `${ENV_VAR}` or `--allow-secrets` to override).
 - **Hidden Unicode injection guard (`error`)**: detects invisible characters (zero-width, bidi overrides `U+202E`, and Unicode Tags `U+E00xx`) used in *Rules File Backdoor* attacks across rules and `SKILL.md` (preserving legitimate ZWJ emojis) and blocks `dotai sync` unless `--allow-unsafe` is passed. Clean safely in 1 click via `dotai audit --fix`.
-- **MCP supply-chain audit (`warn`)**: flags active `stdio` servers running unpinned packages (`npx -y pkg`, `@latest`, `uvx`) or dangerous shell wrappers (`bash -c`, `cmd /c`).
+- **MCP supply-chain audit (`warn`)**: flags active `stdio` servers running unpinned packages (`npx -y pkg`, `@latest`, ranges such as `^1.2.3`, `uvx`) or inline code through a shell or interpreter (`bash -c`, `bash -lc`, `cmd /c`, `node -e`, `python -c`).
 - **`.dotai/ignore` parity & `.env` protection (`warn`)**: syncs `.dotai/ignore` to `.cursorignore`, `.clineignore`, and `.codeiumignore`, and warns when `.env` exists without exclusion (auto-fixable with `--fix`). *Note: ignore files filter AI context and do not replace OS sandboxing.*
 - **Broken repo paths & scripts (`warn`)**: verifies that backticked project paths (e.g. `src/legacy/auth.ts`) and `npm/pnpm/yarn run <script>` commands referenced in rules or `SKILL.md` files actually exist.
 - **Codex 32 KiB limit (`error`)**: flags `AGENTS.md` when it exceeds Codex's 32 KiB (`32,768` bytes) `project_doc_max_bytes` default.
@@ -312,7 +312,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: Miguelas00/dotai@v0.14.2
+      - uses: Miguelas00/dotai@v0.15.0
 ```
 
 It fails when generated files are out of sync with `.dotai/` (`dotai sync --check --clean`) or when `dotai audit` finds errors (hardcoded secrets, hidden Unicode, lockfile drift), and writes the audit score to the job summary. It runs the dotai version in the tag you use, and only installs Node.js 22 if the runner's Node is older than 22.12.
@@ -324,7 +324,7 @@ It fails when generated files are out of sync with `.dotai/` (`dotai sync --chec
 | `strict` | `false` | Make the audit fail on warnings too |
 | `targets` | — | Comma-separated targets to check; empty uses `.dotai/config.json` |
 | `working-directory` | `.` | Folder that contains `.dotai/` |
-| `version` | tag version | dotai version to run, e.g. `0.14.2` or `latest` |
+| `version` | tag version | dotai version to run, e.g. `0.15.0` or `latest` |
 
 Outside GitHub Actions, run the same checks with `npx @miguelass/dotai sync --check --clean` and `npx @miguelass/dotai audit`; `dotai audit --github` adds the annotations and job summary by itself.
 
@@ -353,6 +353,10 @@ npm test
 npm run build
 node dist/cli.js --help
 ```
+
+## Security
+
+Found a vulnerability? Please report it privately as described in [SECURITY.md](./SECURITY.md). Contributions are welcome: see [CONTRIBUTING.md](./CONTRIBUTING.md).
 
 ## License
 

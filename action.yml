@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: Version of @miguelass/dotai to run (for example 0.14.2). Empty uses the version in the action tag (uses ...@v0.14.2), or "latest" when the tag is not a version.
+    description: Version of @miguelass/dotai to run (for example 0.15.0). Empty uses the version in the action tag (uses ...@v0.15.0), or "latest" when the tag is not a version.
     required: false
     default: ''
   package:
@@ -50,6 +50,7 @@ runs:
         INPUT_TARGETS: ${{ inputs.targets }}
         INPUT_WORKDIR: ${{ inputs.working-directory }}
         ACTION_REF: ${{ github.action_ref }}
+        ACTION_PATH: ${{ github.action_path }}
       run: |
         set -euo pipefail
         fail() { echo "::error title=dotai action::$1"; exit 1; }
@@ -63,7 +64,11 @@ runs:
         if ! [[ "$INPUT_TARGETS" =~ ^[a-z,]*$ ]]; then
           fail "Input targets must be a comma-separated list of target names."
         fi
-        if [[ "$INPUT_WORKDIR" == /* || "/$INPUT_WORKDIR/" == */../* || ! -d "$INPUT_WORKDIR" ]]; then
+        for value in "$INPUT_VERSION" "$INPUT_PACKAGE" "$INPUT_TARGETS" "$INPUT_WORKDIR"; do
+          # Inputs end up in $GITHUB_OUTPUT: a line break would inject extra outputs.
+          [[ "$value" == *[[:cntrl:]]* ]] && fail "Inputs must not contain line breaks or control characters."
+        done
+        if [[ "$INPUT_WORKDIR" == /* || "$INPUT_WORKDIR" == *\\* || "$INPUT_WORKDIR" =~ ^[A-Za-z]: || "/$INPUT_WORKDIR/" == */../* || ! -d "$INPUT_WORKDIR" ]]; then
           fail "Input working-directory must be an existing folder inside the repository."
         fi
 
@@ -75,12 +80,15 @@ runs:
           if [ -z "$version" ]; then
             if [[ "$ACTION_REF" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
               version="${ACTION_REF#v}"
+            elif [[ "$ACTION_REF" =~ ^[0-9a-f]{40}$ ]] && [ -f "${ACTION_PATH:-}/package.json" ]; then
+              # Pinned by commit SHA: run the dotai version of that exact commit.
+              version=$(node -p 'require(process.argv[1]).version' "$ACTION_PATH/package.json" 2>/dev/null || echo latest)
             else
               version=latest
             fi
           fi
           if ! [[ "$version" =~ ^(latest|v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$ ]]; then
-            fail "Input version must be latest or a version such as 0.14.2."
+            fail "Input version must be latest or a version such as 0.15.0."
           fi
           pkg="@miguelass/dotai@${version#v}"
         fi
@@ -98,7 +106,7 @@ runs:
 
     - name: Set up Node.js 22 (runner Node is older than 22.12)
       if: steps.setup.outputs.needs-node == 'true'
-      uses: actions/setup-node@v7
+      uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
       with:
         node-version: 22
 

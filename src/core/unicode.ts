@@ -1,4 +1,4 @@
-export type HiddenUnicodeCategory = 'bidi' | 'unicode-tag' | 'zero-width';
+export type HiddenUnicodeCategory = 'bidi' | 'unicode-tag' | 'zero-width' | 'invisible';
 
 export interface HiddenUnicodeFinding {
   category: HiddenUnicodeCategory;
@@ -51,6 +51,12 @@ function classifyCodePoint(
 
   if (cp >= 0xe0000 && cp <= 0xe007f) {
     return 'unicode-tag';
+  }
+
+  // Variation Selectors Supplement (used to smuggle invisible data) and the
+  // invisible math operators. Ordinary emoji selectors (U+FE0E/FE0F) stay allowed.
+  if ((cp >= 0xe0100 && cp <= 0xe01ef) || (cp >= 0x2061 && cp <= 0x2064)) {
+    return 'invisible';
   }
 
   if (cp === 0x200b || cp === 0x200c || cp === 0x2060) {

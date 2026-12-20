@@ -30,6 +30,25 @@ const SHELL_EXEC_FLAGS = new Set([
   '-enc',
 ]);
 
+/** Interpreters that run code passed inline on the command line. */
+const INLINE_CODE_FLAGS: Record<string, Set<string>> = {
+  node: new Set(['-e', '--eval', '-p', '--print']),
+  'node.exe': new Set(['-e', '--eval', '-p', '--print']),
+  python: new Set(['-c']),
+  python3: new Set(['-c']),
+  'python.exe': new Set(['-c']),
+  deno: new Set(['eval']),
+  bun: new Set(['-e', '--eval']),
+  ruby: new Set(['-e']),
+  perl: new Set(['-e', '-E']),
+};
+
+/** Combined short flags such as `-lc` or `-ec` that still contain `-c`. */
+function isShellExecFlag(arg: string): boolean {
+  const lower = arg.toLowerCase();
+  return SHELL_EXEC_FLAGS.has(lower) || /^-[a-z]*c[a-z]*$/.test(lower);
+}
+
 const DANGEROUS_ARG_PATTERN =
   /\beval\s+|\b(?:curl|wget)\b[^|]*\|\s*(?:sh|bash)\b/i;
 
@@ -92,19 +111,14 @@ function extractNodePackageSpec(args: string[]): { spec: string; index: number }
   return null;
 }
 
-function isPinnedNpmPackage(spec: string): boolean {
-  if (spec.startsWith('@')) {
-    const slashIdx = spec.indexOf('/');
-    const secondAt = spec.indexOf('@', slashIdx + 1);
-    if (secondAt === -1) return false;
-    const version = spec.slice(secondAt + 1).trim().toLowerCase();
-    return !FLOATING_TAGS.has(version) && /\d/.test(version);
-  }
+/** Only an exact semver is pinned: ranges (^1.2.3, ~1.2, >=1, 1.x) float. */
+const EXACT_SEMVER = /^\d+\.\d+\.\d+(?:-[0-9a-z.-]+)?(?:\+[0-9a-z.-]+)?$/i;
 
-  const atIdx = spec.indexOf('@');
-  if (atIdx === -1) return false;
-  const version = spec.slice(atIdx + 1).trim().toLowerCase();
-  return !FLOATING_TAGS.has(version) && /\d/.test(version);
+function isPinnedNpmPackage(spec: string): boolean {
+  const atIdx = spec.startsWith('@') ? spec.indexOf('@', spec.indexOf('/') + 1) : spec.indexOf('@');
+  if (atIdx <= 0) return false;
+  const version = spec.slice(atIdx + 1).trim();
+  return !FLOATING_TAGS.has(version.toLowerCase()) && EXACT_SEMVER.test(version);
 }
 
 function extractUvxPackageSpec(args: string[]): { spec: string; index: number } | null {
@@ -152,20 +166,20 @@ export function scanMcpSupplyChain(
     }
 
     const baseCmd = normalizeCommandBase(server.command);
-    const hasShellExecFlag = server.args.some((arg) =>
-      SHELL_EXEC_FLAGS.has(arg.toLowerCase()),
-    );
+    const hasShellExecFlag = SHELL_COMMANDS.has(baseCmd)
+      ? server.args.some(isShellExecFlag)
+      : server.args.some((arg) => INLINE_CODE_FLAGS[baseCmd]?.has(arg.toLowerCase()) ?? false);
     const dangerousArgIdx = server.args.findIndex((arg) =>
       DANGEROUS_ARG_PATTERN.test(arg),
     );
 
-    if ((SHELL_COMMANDS.has(baseCmd) && hasShellExecFlag) || dangerousArgIdx !== -1) {
+    if (hasShellExecFlag || dangerousArgIdx !== -1) {
       findings.push({
         server: serverName,
         code: 'mcp-dangerous-shell',
         severity: 'warn',
         location: dangerousArgIdx !== -1 ? `args[${dangerousArgIdx}]` : 'command',
-        message: `Server "${serverName}" spawns a shell command wrapper ("${redactSecretsInText(`${server.command} ${server.args.join(' ')}`)}"). Prefer invoking the MCP executable directly without shell evaluation.`,
+        message: `Server "${serverName}" runs inline code through a shell or interpreter ("${redactSecretsInText(`${server.command} ${server.args.join(' ')}`)}"). Prefer invoking the MCP executable or script file directly.`,
       });
     }
 
