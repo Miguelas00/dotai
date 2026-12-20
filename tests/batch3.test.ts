@@ -265,8 +265,9 @@ describe('dotai watch', () => {
     handle.close();
     const atClose = syncs;
     await new Promise((r) => setTimeout(r, 400));
+    // At most the sync already running when close() was called may still report.
+    // (How many ran before close() depends on the OS: Windows fires extra events.)
     expect(syncs - atClose).toBeLessThanOrEqual(1);
-    expect(syncs).toBeLessThanOrEqual(2);
   });
 });
 
