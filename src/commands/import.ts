@@ -27,6 +27,7 @@ import {
   type SyncScope,
   type TargetName,
 } from '../types.js';
+import { guardWrite } from '../core/safe-path.js';
 
 export interface ImportOptions {
   rootDir: string;
@@ -373,7 +374,7 @@ function extractCodexTomlMcpServers(
   rawToml: string,
 ): Record<string, McpServerConfig> {
   const cleaned = stripBom(rawToml).replace(/\r\n/g, '\n');
-  if (cleaned.includes(GENERATED_TOML_BANNER)) return {};
+  if (hasGeneratedBanner(cleaned, GENERATED_TOML_BANNER)) return {};
 
   const drafts = new Map<string, Record<string, unknown>>();
   let currentServer: string | null = null;
@@ -547,6 +548,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       null,
       2,
     )}\n`;
+    await guardWrite(rootDir, configPath, scope);
     await fs.writeFile(configPath, defaultConfig, 'utf8');
     result.createdConfig = true;
   }
@@ -687,6 +689,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       alwaysApply: parsed.alwaysApply,
     })}\n\n${parsed.body}\n`;
 
+    await guardWrite(rootDir, destPath, scope);
     await fs.writeFile(destPath, formatted, 'utf8');
     result.importedRules.push(`${DOTAI_DIR_NAME}/rules/${source.slug}.md`);
   }
@@ -826,6 +829,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
           continue;
         }
       }
+      await guardWrite(rootDir, destPath, scope);
       await fs.mkdir(path.dirname(destPath), { recursive: true });
       await fs.writeFile(destPath, item.binaryContent);
       result.importedSkills.push(`${DOTAI_DIR_NAME}/skills/${key}`);
@@ -860,6 +864,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       }
     }
 
+    await guardWrite(rootDir, destPath, scope);
     await fs.mkdir(path.dirname(destPath), { recursive: true });
     await fs.writeFile(destPath, item.content, 'utf8');
     result.importedSkills.push(`${DOTAI_DIR_NAME}/skills/${key}`);
@@ -926,6 +931,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     const sortedServers = Object.fromEntries(
       Object.entries(mergedServers).sort(([a], [b]) => a.localeCompare(b, 'en')),
     );
+    await guardWrite(rootDir, mcpPath, scope);
     await fs.writeFile(
       mcpPath,
       `${JSON.stringify({ servers: sortedServers }, null, 2)}\n`,
@@ -956,7 +962,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     for (const src of ignoreSources) {
       if (!matchesSource(src.target)) continue;
       const raw = await readIfExists(path.join(rootDir, src.rel));
-      if (!raw || raw.includes(GENERATED_IGNORE_BANNER)) continue;
+      if (!raw || hasGeneratedBanner(raw, GENERATED_IGNORE_BANNER)) continue;
       for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
         const trimmed = line.trim();
         if (!trimmed || trimmed.startsWith('#') || seenPatterns.has(trimmed)) {
@@ -969,6 +975,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     }
 
     if (result.importedIgnorePatterns > 0) {
+      await guardWrite(rootDir, ignorePath, scope);
       await fs.writeFile(
         ignorePath,
         `${mergedPatterns.join('\n')}\n`,

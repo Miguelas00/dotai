@@ -62,7 +62,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.15.1');
+  .version('0.15.2');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -921,8 +921,8 @@ program
   .option('-d, --dir <path>', 'Root directory override')
   .action(
     async (opts: { global: boolean; check: boolean; dir?: string }) => {
-      const { rootDir } = resolveRootDir(opts);
-      const result = await runLock({ rootDir, check: opts.check });
+      const { rootDir, scope } = resolveRootDir(opts);
+      const result = await runLock({ rootDir, check: opts.check, scope });
 
       if (opts.check) {
         if (!result.existed) {
@@ -995,7 +995,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.15.1',
+        version: '0.15.2',
       });
 
       console.log(

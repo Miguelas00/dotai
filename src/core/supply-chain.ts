@@ -46,6 +46,15 @@ const INLINE_CODE_FLAGS: Record<string, Set<string>> = {
   perl: new Set(['-e', '-E']),
 };
 
+/** `node --eval=code`, `python3.12 -c code`, `/usr/bin/python3.11.exe -c`... */
+function isInlineCodeFlag(baseCmd: string, arg: string): boolean {
+  const interpreter = baseCmd.replace(/\.exe$/, '').replace(/^(python\d?)(?:\.\d+)+$/, '$1');
+  const flags = INLINE_CODE_FLAGS[interpreter] ?? INLINE_CODE_FLAGS[baseCmd];
+  if (!flags) return false;
+  const lower = arg.toLowerCase();
+  return flags.has(lower) || (lower.startsWith('--') && flags.has(lower.split('=')[0]!));
+}
+
 const POSIX_SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'ksh', 'ash']);
 
 /**
@@ -183,7 +192,7 @@ export function scanMcpSupplyChain(
     const baseCmd = normalizeCommandBase(server.command);
     const hasShellExecFlag = SHELL_COMMANDS.has(baseCmd)
       ? server.args.some((arg) => isShellExecFlag(baseCmd, arg))
-      : server.args.some((arg) => INLINE_CODE_FLAGS[baseCmd]?.has(arg.toLowerCase()) ?? false);
+      : server.args.some((arg) => isInlineCodeFlag(baseCmd, arg));
     const dangerousArgIdx = server.args.findIndex((arg) =>
       DANGEROUS_ARG_PATTERN.test(arg),
     );

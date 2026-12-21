@@ -26,7 +26,7 @@ import {
 import type { ConflictDecision, SyncConflictInfo } from '../core/prompt.js';
 import { scanMcpSecrets, type SecretFinding } from '../core/secrets.js';
 import { scanHiddenUnicode } from '../core/unicode.js';
-import { assertNoSymlinkInPath } from '../core/safe-path.js';
+import { assertNoSymlinkInPath, guardWrite } from '../core/safe-path.js';
 import type { GeneratedFile, SyncScope, TargetName } from '../types.js';
 
 export type FileSyncStatus =
@@ -175,8 +175,10 @@ async function readPreviouslyManagedServers(
 }
 
 async function writeManagedServersState(
+  rootDir: string,
   dotaiDir: string,
   serverNames: Set<string>,
+  scope: SyncScope,
 ): Promise<void> {
   const sorted = Array.from(serverNames).sort((a, b) => a.localeCompare(b, 'en'));
   const statePath = path.join(dotaiDir, SYNC_STATE_FILE_NAME);
@@ -187,6 +189,7 @@ async function writeManagedServersState(
   } catch {
     // file does not exist yet
   }
+  await guardWrite(rootDir, statePath, scope);
   await fs.writeFile(statePath, nextRaw, 'utf8');
 }
 
@@ -922,9 +925,9 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
     for (const writeTask of pendingWrites) {
       await writeTask();
     }
-    await writeManagedServersState(bundle.dotaiDir, activeServerNames);
+    await writeManagedServersState(bundle.rootDir, bundle.dotaiDir, activeServerNames, scope);
     if (options.updateLock) {
-      await writeLockfile(bundle.dotaiDir, bundle);
+      await writeLockfile(bundle.dotaiDir, bundle, scope);
     }
   }
 

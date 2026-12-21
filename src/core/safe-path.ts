@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import type { SyncScope } from '../types.js';
 
 /**
  * Throws if `target` is outside `rootDir`, or if any existing path segment
@@ -13,7 +14,7 @@ export async function assertNoSymlinkInPath(rootDir: string, target: string): Pr
   const root = path.resolve(rootDir);
   const rel = path.relative(root, path.resolve(target));
   if (rel === '') return;
-  if (rel.startsWith('..') || path.isAbsolute(rel)) {
+  if (rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)) {
     throw new Error(`Refusing to write outside ${root}: ${target}`);
   }
   let current = root;
@@ -35,4 +36,13 @@ export async function assertNoSymlinkInPath(rootDir: string, target: string): Pr
       );
     }
   }
+}
+
+/**
+ * Guard for every write dotai makes in a project. Global mode writes to the
+ * user's own home, where dotfile managers legitimately symlink these paths.
+ */
+export async function guardWrite(rootDir: string, target: string, scope: SyncScope = 'project'): Promise<void> {
+  if (scope === 'global') return;
+  await assertNoSymlinkInPath(rootDir, target);
 }

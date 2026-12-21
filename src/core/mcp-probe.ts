@@ -391,7 +391,7 @@ async function probeStdioServer(
                 estimatedTokens: 0,
                 toolNames: [],
                 durationMs: Date.now() - startedAt,
-                error: msg.error.message ?? 'MCP initialize returned an error.',
+                error: sanitizeErrorMessage(msg.error.message ?? 'MCP initialize returned an error.'),
               });
               return;
             }
@@ -418,7 +418,7 @@ async function probeStdioServer(
                 estimatedTokens: 0,
                 toolNames: [],
                 durationMs: Date.now() - startedAt,
-                error: msg.error.message ?? 'MCP tools/list returned an error.',
+                error: sanitizeErrorMessage(msg.error.message ?? 'MCP tools/list returned an error.'),
               });
               return;
             }

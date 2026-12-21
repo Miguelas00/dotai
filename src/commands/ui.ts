@@ -23,6 +23,7 @@ import { runImport } from './import.js';
 import { runInit } from './init.js';
 import { runLock } from './lock.js';
 import { runSync, type ConflictPolicy } from './sync.js';
+import { guardWrite } from '../core/safe-path.js';
 
 export interface UiServerOptions {
   projectDir: string;
@@ -476,6 +477,7 @@ export async function startUiServer(
             }
             servers[serverName] = updatedServer;
 
+            await guardWrite(rootDir, mcpPath, scope);
             await fs.writeFile(
               mcpPath,
               `${JSON.stringify({ ...rawObj, [serversKey]: servers }, null, 2)}\n`,
@@ -547,6 +549,7 @@ export async function startUiServer(
           }
           existingServers[serverName] = cfg;
 
+          await guardWrite(rootDir, mcpPath, scope);
           await fs.mkdir(path.dirname(mcpPath), { recursive: true });
           await fs.writeFile(
             mcpPath,
@@ -581,7 +584,7 @@ export async function startUiServer(
           let fm = formatFrontmatter({ description: slug, globs: [], alwaysApply: true });
           if (existingRule) {
             const rawExisting = stripBom(await fs.readFile(existingRule.filePath, 'utf8')).replace(/\r\n/g, '\n');
-            const header = /^---\n[\s\S]*?\n---(?=\n|$)/.exec(rawExisting);
+            const header = /^---[ \t]*\n[\s\S]*?\n---[ \t]*(?=\n|$)/.exec(rawExisting);
             if (header) {
               fm = header[0];
             } else {
@@ -596,6 +599,7 @@ export async function startUiServer(
           const cleanBody = body.content.replace(/\r\n/g, '\n').trimEnd();
           const finalFile = cleanBody ? `${fm}\n\n${cleanBody}\n` : `${fm}\n`;
 
+          await guardWrite(rootDir, destPath, scope);
           await fs.mkdir(path.dirname(destPath), { recursive: true });
           await fs.writeFile(destPath, finalFile, 'utf8');
           sendJson(res, 200, { slug, saved: true });

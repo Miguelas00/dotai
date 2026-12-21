@@ -6,6 +6,7 @@ import {
   SUPPORTED_TARGETS,
   type SyncScope,
 } from '../types.js';
+import { guardWrite } from '../core/safe-path.js';
 
 export interface InitOptions {
   rootDir: string;
@@ -65,6 +66,7 @@ async function writeIfNeeded(
   content: string,
   force: boolean,
   result: InitResult,
+  scope: SyncScope,
 ): Promise<void> {
   const fullPath = path.join(rootDir, relPath);
   try {
@@ -77,6 +79,7 @@ async function writeIfNeeded(
     // File does not exist yet
   }
 
+  await guardWrite(rootDir, fullPath, scope);
   await fs.mkdir(path.dirname(fullPath), { recursive: true });
   await fs.writeFile(fullPath, content, 'utf8');
   result.created.push(relPath);
@@ -94,6 +97,7 @@ export async function runInit(options: InitOptions): Promise<InitResult> {
     buildDefaultConfig(scope),
     force,
     result,
+    scope,
   );
   await writeIfNeeded(
     rootDir,
@@ -101,6 +105,7 @@ export async function runInit(options: InitOptions): Promise<InitResult> {
     DEFAULT_RULE,
     force,
     result,
+    scope,
   );
   await writeIfNeeded(
     rootDir,
@@ -108,6 +113,7 @@ export async function runInit(options: InitOptions): Promise<InitResult> {
     DEFAULT_MCP,
     force,
     result,
+    scope,
   );
 
   return result;

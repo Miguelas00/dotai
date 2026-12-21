@@ -24,15 +24,28 @@ export const GENERATED_IGNORE_BANNER =
  * merely quotes the banner somewhere else is not considered generated.
  */
 export function hasGeneratedBanner(content: string, banner: string): boolean {
-  let text = content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
+  const text = content.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n');
   if (text.startsWith(banner)) return true;
-  if (text.startsWith('---\n')) {
-    const end = text.indexOf('\n---', 4);
-    if (end === -1) return false;
-    text = text.slice(end + 4).replace(/^[^\n]*\n/, '').replace(/^\n+/, '');
-    return text.startsWith(banner);
-  }
-  return false;
+  const split = splitLeadingFrontmatter(text);
+  return split !== null && split.rest.startsWith(banner);
+}
+
+/**
+ * Splits a leading `---` frontmatter block (empty blocks and trailing spaces on
+ * the fences allowed) from the rest, whose leading blank lines are dropped.
+ */
+function splitLeadingFrontmatter(text: string): { fm: string; rest: string } | null {
+  const openMatch = /^---[ \t]*\n/.exec(text);
+  if (!openMatch) return null;
+  const openEnd = openMatch[0].length;
+  const closingMatch = /(?:^|\n)---[ \t]*(?=\n|$)/.exec(text.slice(openEnd));
+  if (!closingMatch) return null;
+  const endOffset = openEnd + closingMatch.index + (closingMatch[0].startsWith('\n') ? 1 : 0);
+  const closeLen = closingMatch[0].replace(/^\n/, '').length;
+  return {
+    fm: text.slice(0, endOffset + closeLen),
+    rest: text.slice(endOffset + closeLen).replace(/^\n+/, ''),
+  };
 }
 
 export function renderIgnoreFile(patterns: string[]): string {
@@ -212,24 +225,17 @@ export function renderZedSettingsJson(mcp: McpConfig): string {
  */
 export function injectMarkdownBanner(raw: string): string {
   const normalized = raw.replace(/\r\n/g, '\n');
-  if (normalized.includes(GENERATED_MD_BANNER)) {
+  // Same rule as hasGeneratedBanner: a banner quoted inside the body does not count.
+  if (hasGeneratedBanner(normalized, GENERATED_MD_BANNER)) {
     return normalized.endsWith('\n') ? normalized : `${normalized}\n`;
   }
 
-  const openMatch = /^---[ \t]*\n/.exec(normalized);
-  if (openMatch) {
-    const openEnd = openMatch[0].length;
-    const closingMatch = /(?:^|\n)---[ \t]*(?=\n|$)/.exec(normalized.slice(openEnd));
-    if (closingMatch && closingMatch.index !== undefined) {
-      const endOffset = openEnd + closingMatch.index + (closingMatch[0].startsWith('\n') ? 1 : 0);
-      const closeLen = closingMatch[0].replace(/^\n/, '').length;
-      const fm = normalized.slice(0, endOffset + closeLen);
-      const rest = normalized.slice(endOffset + closeLen).replace(/^\n+/, '');
-      const bodyPart = rest.trimEnd();
-      return bodyPart
-        ? `${fm}\n\n${GENERATED_MD_BANNER}\n\n${bodyPart}\n`
-        : `${fm}\n\n${GENERATED_MD_BANNER}\n`;
-    }
+  const split = splitLeadingFrontmatter(normalized);
+  if (split) {
+    const bodyPart = split.rest.trimEnd();
+    return bodyPart
+      ? `${split.fm}\n\n${GENERATED_MD_BANNER}\n\n${bodyPart}\n`
+      : `${split.fm}\n\n${GENERATED_MD_BANNER}\n`;
   }
 
   return `${GENERATED_MD_BANNER}\n\n${normalized.trimEnd()}\n`;

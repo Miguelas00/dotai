@@ -26,3 +26,13 @@ describe('dashboard state', () => {
     expect(state.audit.findings.some((f) => f.message.includes('boom: adapters disagree'))).toBe(true);
   });
 });
+
+describe('dashboard score', () => {
+  it('drops below 100 when the sync check fails', async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'dotai-detect-'));
+    dirs.push(dir);
+    await runInit({ rootDir: dir });
+    const state = await inspectDotaiState(dir, 'project');
+    expect(state.audit.score).toBeLessThan(100);
+  });
+});

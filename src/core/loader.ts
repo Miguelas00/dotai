@@ -36,6 +36,23 @@ export function isTextLikePath(filePath: string): boolean {
   return TEXT_LIKE_EXTENSIONS.has(path.extname(filePath).toLowerCase());
 }
 
+/**
+ * Formats that are binary by design. Every other skill file (no extension,
+ * .mdx, .go, .sql...) is decoded and scanned even if it has a stray bad byte.
+ */
+export const KNOWN_BINARY_EXTENSIONS = new Set([
+  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico', '.tif', '.tiff', '.avif', '.heic', '.psd',
+  '.pdf', '.zip', '.gz', '.tgz', '.bz2', '.xz', '.7z', '.rar', '.tar', '.jar',
+  '.woff', '.woff2', '.ttf', '.otf', '.eot',
+  '.mp3', '.wav', '.ogg', '.flac', '.m4a', '.mp4', '.webm', '.mov', '.avi', '.mkv',
+  '.wasm', '.exe', '.dll', '.so', '.dylib', '.node', '.class', '.pyc', '.o', '.a',
+  '.docx', '.xlsx', '.pptx', '.odt', '.ods', '.odp', '.sqlite', '.db',
+]);
+
+export function isKnownBinaryPath(filePath: string): boolean {
+  return KNOWN_BINARY_EXTENSIONS.has(path.extname(filePath).toLowerCase());
+}
+
 export function isBinaryBuffer(buf: Buffer): boolean {
   const sampleLen = Math.min(buf.length, 8192);
   for (let i = 0; i < sampleLen; i += 1) {
@@ -111,7 +128,7 @@ async function readSkillFilesRecursive(
           // A text file with a stray NUL or invalid UTF-8 byte is still copied
           // byte for byte, but keeps a decoded copy so the Unicode and secret
           // scanners cannot be skipped with a single bad byte.
-          content: isTextLikePath(rel) ? buf.toString('utf8') : '',
+          content: isKnownBinaryPath(rel) ? '' : buf.toString('utf8'),
           binaryContent: buf,
         });
       } else {

@@ -487,6 +487,8 @@ export async function inspectDotaiState(
       message: `${what} could not run: ${redactSecretsInText(message)}`,
     });
     audit.summary.errors += 1;
+    // Same weight as any other error in the audit score.
+    audit.score = Math.max(0, audit.score - 25);
   }
 
   const rules: DashboardRuleSummary[] = bundle.rules.map((rule) => {

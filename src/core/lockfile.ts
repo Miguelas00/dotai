@@ -4,6 +4,8 @@ import path from 'node:path';
 import { z } from 'zod';
 import { stripBom } from './frontmatter.js';
 import type { SourceBundle } from '../types.js';
+import { guardWrite } from './safe-path.js';
+import type { SyncScope } from '../types.js';
 
 export const LOCKFILE_NAME = 'lock.json';
 
@@ -113,9 +115,11 @@ export async function readLockfile(
 export async function writeLockfile(
   dotaiDir: string,
   bundle: SourceBundle,
+  scope: SyncScope = 'project',
 ): Promise<DotaiLockfile> {
   const lockfile = buildLockfile(bundle);
   const lockPath = path.join(dotaiDir, LOCKFILE_NAME);
+  await guardWrite(bundle.rootDir, lockPath, scope);
   await fs.writeFile(lockPath, `${JSON.stringify(lockfile, null, 2)}\n`, 'utf8');
   return lockfile;
 }
