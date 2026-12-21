@@ -255,3 +255,14 @@ describe('dashboard rule editor', () => {
     expect(saved).toContain('- New.');
   });
 });
+
+describe('import with a linked .dotai folder', () => {
+  it('creates nothing in the folder the link points to', async () => {
+    const dir = await tmp('dotai-152-');
+    const outDir = await tmp('dotai-152-out-');
+    await fs.symlink(outDir, path.join(dir, '.dotai'));
+    await fs.writeFile(path.join(dir, 'CLAUDE.md'), '# Mine\n\n- Rule.\n');
+    await expect(runImport({ rootDir: dir, sources: ['claude'] })).rejects.toThrow(/symbolic link/);
+    expect(await fs.readdir(outDir)).toEqual([]);
+  });
+});

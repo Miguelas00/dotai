@@ -524,6 +524,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const rulesDir = path.join(dotaiDir, 'rules');
   const skillsDir = path.join(dotaiDir, 'skills');
 
+  await guardWrite(rootDir, rulesDir, scope);
   await fs.mkdir(rulesDir, { recursive: true });
 
   const result: ImportResult = {
