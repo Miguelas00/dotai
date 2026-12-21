@@ -7,10 +7,12 @@ import {
   writeLockfile,
   type LockDriftItem,
 } from '../core/lockfile.js';
+import type { SyncScope } from '../types.js';
 
 export interface LockOptions {
   rootDir: string;
   check?: boolean;
+  scope?: SyncScope;
 }
 
 export interface LockResult {
@@ -51,7 +53,7 @@ export async function runLock(options: LockOptions): Promise<LockResult> {
     };
   }
 
-  const written = await writeLockfile(bundle.dotaiDir, bundle);
+  const written = await writeLockfile(bundle.dotaiDir, bundle, options.scope ?? 'project');
   return {
     lockPath,
     existed: existing !== null,

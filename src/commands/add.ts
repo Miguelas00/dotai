@@ -11,6 +11,7 @@ import {
 import {
   DOTAI_DIR_NAME,
   isBinaryBuffer,
+  isKnownBinaryPath,
   isTextLikePath,
   loadSourceBundle,
   slugifyFilename,
@@ -152,7 +153,9 @@ function checkContent(file: DownloadedFile, label: string): void {
     if (file.script || isTextLikePath(file.rel)) {
       throw new Error(`${label}: should be text but is not valid UTF-8 text (NUL or invalid bytes). Not added.`);
     }
-    return;
+    if (isKnownBinaryPath(file.rel)) return;
+    // Unknown format: it may be a legitimate asset, but one bad byte must not
+    // let hidden instructions or keys through, so scan a decoded copy.
   }
   const text = file.content.toString('utf8');
   if (scanHiddenUnicode(text).length > 0) {

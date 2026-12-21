@@ -3,7 +3,7 @@ import path from 'node:path';
 import { generateFilesForTargets } from '../adapters/index.js';
 import { checkMarkdownDrift, loadPackageScripts } from '../core/drift.js';
 import { parseRuleMarkdown, stripBom } from '../core/frontmatter.js';
-import { DOTAI_DIR_NAME, loadSourceBundle } from '../core/loader.js';
+import { DOTAI_DIR_NAME, isTextLikePath, loadSourceBundle } from '../core/loader.js';
 import {
   LOCKFILE_NAME,
   readLockfile,
@@ -18,6 +18,7 @@ import { scanMcpSecrets } from '../core/secrets.js';
 import { scanMcpSupplyChain } from '../core/supply-chain.js';
 import { scanHiddenUnicode, stripHiddenUnicode } from '../core/unicode.js';
 import type { SyncScope, TargetName } from '../types.js';
+import { guardWrite } from '../core/safe-path.js';
 
 export type AuditSeverity = 'error' | 'warn' | 'info';
 
@@ -274,6 +275,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
       const raw = await fs.readFile(rule.filePath, 'utf8');
       const { cleaned, removedCount } = stripHiddenUnicode(raw);
       if (removedCount > 0) {
+        await guardWrite(bundle.rootDir, rule.filePath, scope);
         await fs.writeFile(rule.filePath, cleaned, 'utf8');
         fixesApplied.push(
           `${DOTAI_DIR_NAME}/${rulesDir}/${path.basename(rule.filePath)} (stripped ${removedCount} hidden char(s))`,
@@ -288,6 +290,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
         const raw = await fs.readFile(absSkill, 'utf8');
         const { cleaned, removedCount } = stripHiddenUnicode(raw);
         if (removedCount > 0) {
+          await guardWrite(bundle.rootDir, absSkill, scope);
           await fs.writeFile(absSkill, cleaned, 'utf8');
           fixesApplied.push(
             `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/${skillFile.relativePath} (stripped ${removedCount} hidden char(s))`,
@@ -314,6 +317,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
           const nextContent = normalized
             ? `${normalized}\n${additions.join('\n')}\n`
             : `${additions.join('\n')}\n`;
+          await guardWrite(bundle.rootDir, ignoreAbs, scope);
           await fs.writeFile(ignoreAbs, nextContent, 'utf8');
           fixesApplied.push(
             `${DOTAI_DIR_NAME}/${ignoreRel} (added ${additions.join(', ')})`,
@@ -331,6 +335,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
         const raw = await fs.readFile(absTarget, 'utf8');
         const { cleaned, removedCount } = stripHiddenUnicode(raw);
         if (removedCount > 0) {
+          await guardWrite(bundle.rootDir, absTarget, scope);
           await fs.writeFile(absTarget, cleaned, 'utf8');
           fixesApplied.push(
             `${DOTAI_DIR_NAME}/${relTarget} (stripped ${removedCount} hidden char(s))`,
@@ -604,7 +609,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     for (const skillFile of skill.files) {
       if (skillFile.binaryContent && !skillFile.content) continue;
       const displayPath = `${DOTAI_DIR_NAME}/${skillsDir}/${skill.slug}/${skillFile.relativePath}`;
-      if (skillFile.binaryContent) {
+      if (skillFile.binaryContent && isTextLikePath(skillFile.relativePath)) {
         findings.push({
           code: 'skill-text-not-utf8',
           severity: 'warn',
