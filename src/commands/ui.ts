@@ -616,7 +616,7 @@ export async function startUiServer(
         }
 
         if (pathname === '/api/lock') {
-          const result = await runLock({ rootDir });
+          const result = await runLock({ rootDir, scope });
           sendJson(res, 200, result);
           return;
         }

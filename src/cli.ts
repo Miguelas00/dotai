@@ -62,7 +62,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.15.2');
+  .version('0.15.3');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -995,7 +995,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.15.2',
+        version: '0.15.3',
       });
 
       console.log(

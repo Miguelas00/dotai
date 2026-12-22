@@ -40,7 +40,8 @@ export function formatGithubAnnotations(
 }
 
 function tableCell(value: string): string {
-  return value.replace(/\r?\n/g, ' ').replace(/\|/g, '\\|');
+  // Backslashes first, so an input `\|` cannot cancel the escape of its pipe.
+  return value.replace(/\r?\n/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 /** Markdown for the GitHub Actions job summary. */

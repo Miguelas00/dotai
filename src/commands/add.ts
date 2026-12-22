@@ -385,7 +385,7 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   // approve changes nobody reviewed.
   let lockUpdated = false;
   if (lockWasClean) {
-    await runLock({ rootDir });
+    await runLock({ rootDir, scope: options.scope ?? 'project' });
     lockUpdated = true;
   }
 
