@@ -668,7 +668,7 @@ program
     }
 
     for (const link of result.skippedLinks ?? []) {
-      console.log(pc.yellow(`! skipped  ${printable(link)}: symbolic link that leaves the project`));
+      console.log(pc.yellow(`! skipped  ${printable(link)}: symbolic link that leaves the project or points to private files`));
     }
 
     if (result.skillConflicts.length > 0 && !isInteractive && !opts.force) {

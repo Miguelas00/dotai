@@ -23,7 +23,7 @@ You will get an answer as soon as possible. Once a fix is released, the advisory
 dotai writes AI-tool configuration files, so it treats the content it handles as untrusted:
 
 - it never overwrites or deletes files it did not generate (only files with its banner, or with `--force` / `--clean` where documented);
-- it refuses to write through symbolic links inside a project, and to read links that leave the project's repository;
+- it refuses to write through symbolic links inside a project, and to read links that leave the project's repository or point to its `.git/` or `.env` files;
 - `dotai sync` blocks hardcoded secrets, hidden Unicode and unapproved `lock.json` changes;
 - `dotai add` only reads from `api.github.com`, pins a commit, verifies every file against its git hash and never runs downloaded content;
 - `dotai ui` listens on `127.0.0.1` only, checks the `Host` header, requires a per-session token for every change and cannot be framed by other sites;

@@ -527,7 +527,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     !sourceFilter || sourceFilter.has(target);
   const dotaiDir = path.join(rootDir, DOTAI_DIR_NAME);
   if (await leavesRepository(rootDir, path.join(dotaiDir, CONFIG_FILE_NAME), scope)) {
-    throw new Error(`Refusing to read ${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}: it is a symbolic link that leaves the project.`);
+    throw new Error(`Refusing to read ${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}: it is a symbolic link that leaves the project or points to private files.`);
   }
   // Import into the folders and files config.json names: sync only reads those.
   const config = await loadDotaiConfig(dotaiDir);

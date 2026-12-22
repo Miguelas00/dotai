@@ -805,14 +805,34 @@ export function redactSecretsInText(text: string): string {
     (full, prefix: string, key: string, value: string) =>
       checkKeyValueSecret(key, value, true) ? `${prefix}${maskSecretValue(value)}` : full,
   );
-  // `Authorization: Bearer x` inside a CLI argument or a server's error text.
-  return escapedJson.replace(
-    /\b(cookie|(?:proxy-)?authorization|x-api-key|[a-z-]{0,40}-token)(\s{0,8}:\s{0,8})((?:(?:Bearer|Basic|Token)\s{1,8})?)([^\s"'`,\\]+)/gi,
-    (full, name: string, sep: string, scheme: string, value: string) =>
-      checkKeyValueSecret(name, `${scheme}${value}`, true)
-        ? `${name}${sep}${scheme}${maskSecretValue(value)}`
-        : full,
+  const cookies = escapedJson.replace(
+    /(\bcookie["']?[ \t]{0,8}[:=][ \t]{0,8}")((?:[^"\\\n]|\\.)+)/gi,
+    (full, prefix: string, value: string) =>
+      checkKeyValueSecret('cookie', value, true) ? `${prefix}${maskSecretValue(value)}` : full,
   );
+  return redactHeaderText(cookies);
+}
+
+/** Masks `Name: value` headers inside a CLI argument or a server's error text. */
+function redactHeaderText(text: string): string {
+  const names = /\b([a-z][a-z0-9-]{0,60})[ \t]{0,8}:[ \t]{0,8}/gi;
+  let out = '';
+  let last = 0;
+  for (let match = names.exec(text); match; match = names.exec(text)) {
+    const name = match[1]!;
+    const isHeaderName = /^(?:authorization|cookie)$/i.test(name) || name.includes('-');
+    if (!isHeaderName && !SENSITIVE_KEY_PATTERN.test(name)) continue;
+    // A header value runs to the closing quote, whatever its scheme. A plain word
+    // ("token: ...") may be prose: there only one long word with a digit counts.
+    const valueRe = isHeaderName ? /[^"'\\\r\n]+/y : /(?=[^\s"'\\]{0,200}\d)[^\s"'\\]{12,}/y;
+    valueRe.lastIndex = names.lastIndex;
+    const value = valueRe.exec(text)?.[0];
+    if (!value || !checkKeyValueSecret(name, value, true)) continue;
+    out += text.slice(last, names.lastIndex) + maskSecretValue(value);
+    last = valueRe.lastIndex;
+    names.lastIndex = last;
+  }
+  return out + text.slice(last);
 }
 
 /**

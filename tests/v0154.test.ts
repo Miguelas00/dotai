@@ -3,6 +3,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { renderCodexMcpToml } from '../src/adapters/shared.js';
 import { formatAddPreview, runAdd, type AddPreview } from '../src/commands/add.js';
 import { runAudit } from '../src/commands/audit.js';
 import { runImport } from '../src/commands/import.js';
@@ -50,6 +51,7 @@ describe('printable output', () => {
       'a\\u001b[2K\\n::stop-commands::x\\u202e',
     );
     expect(printable('niño\t✓')).toBe('niño\t✓');
+    expect(printable('a ##[add-mask]x')).toBe('a # #[add-mask]x');
     expect(printableLines('one\n::add-mask::x\n  two')).toBe('one\n: :add-mask::x\n  two');
     expect(escapeAnnotationData('a\u001bb\nc')).toBe('a\\u001bb%0Ac');
   });
@@ -152,6 +154,29 @@ describe('secrets in MCP arguments', () => {
     expect(redactSecretsInText(JSON.stringify(mcp, null, 2))).not.toContain(BEARER);
     const ok = { H: '{"Authorization": "Bearer ${NOTION_TOKEN}"}' };
     expect(scanMcpSecrets({ servers: { s: { command: 'x', args: [], env: ok } } })).toEqual([]);
+  });
+
+  it('masks in text every secret the scanner reports', () => {
+    const args = [
+      ['--header', `X-Auth-Key: ${BEARER}`],
+      ['--header', `Authorization: ApiKey ${BEARER}`],
+      ['-H', `Cookie: a=1; session=${BEARER}`],
+      [`--header=X-Client-Secret:${BEARER}`],
+      ['-H', `Token: ${BEARER}`],
+      ['--config', `{"Cookie":"session=${BEARER}"}`],
+    ];
+    const configs: McpConfig[] = [
+      ...args.map((a) => stdio('x', a)),
+      { servers: { s: { url: 'https://h/', headers: { Cookie: `session=${BEARER}` } } } },
+    ];
+    for (const mcp of configs) {
+      expect(scanMcpSecrets(mcp), JSON.stringify(mcp)).toHaveLength(1);
+      for (const text of [JSON.stringify(mcp), JSON.stringify(mcp, null, 2), renderCodexMcpToml(mcp)]) {
+        expect(redactSecretsInText(text)).not.toContain(BEARER);
+      }
+    }
+    const prose = 'Invalid token: expected a string. See https://example.com/docs: it explains more';
+    expect(redactSecretsInText(prose)).toBe(prose);
   });
 
   it('masks headers inside free text', () => {
@@ -274,6 +299,17 @@ describe.skipIf(process.platform === 'win32')('links that leave the project', ()
     const dir = await withOutside({ '.dotai/keep': '' });
     await fs.symlink('../../outside', path.join(dir, '.dotai', name));
     await expect(loadSourceBundle(dir)).rejects.toThrow(/leaves the project/);
+  });
+
+  it('refuses links to .git, .env files or a folder that contains the project', async () => {
+    const dir = await project({ '.git/hooks/h': 'x', '.env.local': 'K=1', '.dotai/config.json': '{}' });
+    for (const target of ['../.git', '..']) {
+      await fs.symlink(target, path.join(dir, '.dotai/skills'));
+      await expect(loadSourceBundle(dir), target).rejects.toThrow(/private files/);
+      await fs.rm(path.join(dir, '.dotai/skills'));
+    }
+    await fs.symlink('.env.local', path.join(dir, 'CLAUDE.md'));
+    expect((await runImport({ rootDir: dir })).skippedLinks).toEqual(['CLAUDE.md']);
   });
 
   it('import skips them and reports it', async () => {

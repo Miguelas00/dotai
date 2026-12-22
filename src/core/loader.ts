@@ -176,7 +176,7 @@ export async function loadSourceBundle(
   const assertInside = async (target: string): Promise<void> => {
     if (await leavesRepository(resolvedRoot, target, scope)) {
       throw new Error(
-        `Refusing to read "${path.relative(resolvedRoot, target).split(path.sep).join('/')}": it is a symbolic link that leaves the project. Replace it with a real file or folder.`,
+        `Refusing to read "${path.relative(resolvedRoot, target).split(path.sep).join('/')}": it is a symbolic link that leaves the project or points to private files. Replace it with a real file or folder.`,
       );
     }
   };

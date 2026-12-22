@@ -13,7 +13,8 @@ function escapeChar(ch: string): string {
  * break could start a GitHub Actions workflow command (`::stop-commands::`).
  */
 export function printable(text: string): string {
-  return text.replace(UNSAFE_CHARS, escapeChar);
+  // `##[command]` is the older workflow command syntax, valid anywhere in a line.
+  return text.replace(UNSAFE_CHARS, escapeChar).replace(/##\[/g, '# #[');
 }
 
 /** Same as `printable`, for messages that legitimately span several lines. */

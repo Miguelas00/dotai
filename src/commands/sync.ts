@@ -330,7 +330,7 @@ async function listFilesRecursive(
 }
 
 /** Shown instead of a file that a link takes outside the project: it may be private. */
-const OUTSIDE_LINK_NOTE = '(symbolic link that leaves the project: content not read)\n';
+const OUTSIDE_LINK_NOTE = '(symbolic link that leaves the project or points to private files: content not read)\n';
 
 export async function runSync(options: SyncOptions): Promise<SyncResult> {
   const scope: SyncScope = options.scope ?? 'project';
@@ -941,7 +941,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
           : entry.file.relativePath;
         await assertNoSymlinkInPath(bundle.rootDir, path.join(bundle.rootDir, ...rel.split('/')));
         if (entry.previousContent === OUTSIDE_LINK_NOTE) {
-          throw new Error(`Refusing to import "${entry.file.relativePath}": it is a symbolic link that leaves the project.`);
+          throw new Error(`Refusing to import "${entry.file.relativePath}": it is a symbolic link that leaves the project or points to private files.`);
         }
       }
     }
