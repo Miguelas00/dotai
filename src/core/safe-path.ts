@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import type { SyncScope } from '../types.js';
 
@@ -45,4 +46,48 @@ export async function assertNoSymlinkInPath(rootDir: string, target: string): Pr
 export async function guardWrite(rootDir: string, target: string, scope: SyncScope = 'project'): Promise<void> {
   if (scope === 'global') return;
   await assertNoSymlinkInPath(rootDir, target);
+}
+
+/**
+ * Nearest folder at or above `realRoot` that holds a `.git`, or `realRoot` itself.
+ * A repository at the home folder or above (dotfiles) does not count: it would
+ * make `~/.ssh` part of every project.
+ */
+async function repositoryRoot(realRoot: string): Promise<string> {
+  const home = await fs.realpath(os.homedir()).catch(() => os.homedir());
+  let current = realRoot;
+  for (;;) {
+    const homeFromHere = path.relative(current, home);
+    if (!homeFromHere.startsWith('..') && !path.isAbsolute(homeFromHere)) return realRoot;
+    try {
+      await fs.lstat(path.join(current, '.git'));
+      return current;
+    } catch {
+      const parent = path.dirname(current);
+      if (parent === current) return realRoot;
+      current = parent;
+    }
+  }
+}
+
+/**
+ * True when `target` exists but links lead it outside the project's repository.
+ * Reading it would copy private files (`.dotai/skills -> ../../.ssh`) into the
+ * project. Links that stay inside the repository (monorepos) are fine.
+ */
+export async function leavesRepository(
+  rootDir: string,
+  target: string,
+  scope: SyncScope = 'project',
+): Promise<boolean> {
+  if (scope === 'global') return false;
+  let realTarget: string;
+  try {
+    realTarget = await fs.realpath(target);
+  } catch {
+    return false; // missing or dangling: there is nothing to read
+  }
+  const boundary = await repositoryRoot(await fs.realpath(rootDir));
+  const rel = path.relative(boundary, realTarget);
+  return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
 }

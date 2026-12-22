@@ -420,7 +420,7 @@ export async function inspectDotaiState(
     };
   }
 
-  const bundle = await loadSourceBundle(resolvedRoot);
+  const bundle = await loadSourceBundle(resolvedRoot, scope);
   let existingLock = null;
   let lockfileError: string | undefined;
   try {

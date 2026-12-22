@@ -30,6 +30,26 @@ function isEmojiJoinContext(chars: string[], index: number): boolean {
   return false;
 }
 
+/** Characters that render as nothing (or as a blank) and have no use in rules or configs. */
+const INVISIBLE_RANGES: ReadonlyArray<readonly [number, number]> = [
+  [0x00ad, 0x00ad], // soft hyphen
+  [0x034f, 0x034f], // combining grapheme joiner
+  [0x115f, 0x1160], // Hangul fillers
+  [0x180e, 0x180e], // Mongolian vowel separator
+  [0x2061, 0x2065], // invisible math operators
+  [0x206a, 0x206f], // deprecated format controls
+  [0x3164, 0x3164], // Hangul filler
+  [0xffa0, 0xffa0], // halfwidth Hangul filler
+  [0xfff9, 0xfffb], // interlinear annotation
+  [0x1d173, 0x1d17a], // musical format controls
+  [0xe0080, 0xe0fff], // variation selectors supplement and unassigned invisibles
+];
+
+function isVariationSelector(ch: string | undefined): boolean {
+  const cp = ch?.codePointAt(0);
+  return cp !== undefined && cp >= 0xfe00 && cp <= 0xfe0f;
+}
+
 function classifyCodePoint(
   chars: string[],
   index: number,
@@ -53,9 +73,13 @@ function classifyCodePoint(
     return 'unicode-tag';
   }
 
-  // Variation Selectors Supplement (used to smuggle invisible data) and the
-  // invisible math operators. Ordinary emoji selectors (U+FE0E/FE0F) stay allowed.
-  if ((cp >= 0xe0100 && cp <= 0xe01ef) || (cp >= 0x2061 && cp <= 0x2064)) {
+  if (INVISIBLE_RANGES.some(([from, to]) => cp >= from && cp <= to)) {
+    return 'invisible';
+  }
+
+  // One variation selector after a character is normal (emoji); a run of them
+  // changes nothing on screen and is a known way to smuggle data.
+  if (isVariationSelector(ch) && isVariationSelector(chars[index - 1])) {
     return 'invisible';
   }
 
@@ -125,4 +149,19 @@ export function stripHiddenUnicode(text: string): {
   }
 
   return { cleaned: kept.join(''), removedCount };
+}
+
+/**
+ * Replaces the `\uXXXX` escapes of a JSON text that decode to hidden characters
+ * with the characters themselves, so the scanner and the fixer see them. Every
+ * other escape is left as it is and the result is still the same JSON value.
+ */
+export function revealJsonEscapes(raw: string): string {
+  return raw.replace(/\\[^u]|(?:\\u[0-9a-fA-F]{4})+/g, (match) => {
+    if (!match.startsWith('\\u')) return match;
+    const decoded = JSON.parse(`"${match}"`) as string;
+    // A lone variation selector counts too: it may continue a run of literal ones.
+    if (scanHiddenUnicode(`x${decoded}x`).length === 0 && !/[\ufe00-\ufe0f]/.test(decoded)) return match;
+    return JSON.stringify(decoded).slice(1, -1);
+  });
 }

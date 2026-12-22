@@ -423,7 +423,7 @@ export async function startUiServer(
               return;
             }
 
-            const bundle = await loadSourceBundle(rootDir);
+            const bundle = await loadSourceBundle(rootDir, scope);
             const mcpPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
             let rawObj: Record<string, unknown> = { servers: {} };
             try {
@@ -510,7 +510,7 @@ export async function startUiServer(
             return;
           }
 
-          const bundle = await loadSourceBundle(rootDir);
+          const bundle = await loadSourceBundle(rootDir, scope);
           const mcpPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
           let rawObj: Record<string, unknown> = { servers: {} };
           try {
@@ -573,7 +573,7 @@ export async function startUiServer(
             return;
           }
 
-          const bundle = await loadSourceBundle(rootDir);
+          const bundle = await loadSourceBundle(rootDir, scope);
           const existingRule = bundle.rules.find((r) => r.slug === slug);
           const destPath =
             existingRule?.filePath ??
@@ -622,7 +622,7 @@ export async function startUiServer(
         }
 
         if (pathname === '/api/mcp/probe') {
-          const bundle = await loadSourceBundle(rootDir);
+          const bundle = await loadSourceBundle(rootDir, scope);
           const lock = await readLockfile(bundle.dotaiDir);
           const unapproved = lock ? unapprovedMcpServers(verifyLockfile(bundle, lock)) : [];
           if (unapproved.length > 0) {
@@ -722,6 +722,8 @@ export async function startUiServer(
           if (err) reject(err);
           else resolve();
         });
+        // A browser tab or a half-sent request must not keep Ctrl+C waiting.
+        server.closeAllConnections();
       }),
   };
 }

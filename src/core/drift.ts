@@ -115,7 +115,7 @@ function stripFencedCodeBlocks(markdown: string): string {
 export function extractInlineCodeSpans(markdown: string): string[] {
   const plain = stripFencedCodeBlocks(markdown);
   const spans: string[] = [];
-  const regex = /(`+)([^\n`]+?)\1/g;
+  const regex = /(?<!`)(`+)(?!`)([^\n`]+)\1(?!`)/g;
 
   let match: RegExpExecArray | null;
   while ((match = regex.exec(plain)) !== null) {

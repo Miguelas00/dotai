@@ -29,7 +29,7 @@ const API_KEY_PREFIX_PATTERNS: RegExp[] = [
 const PRIVATE_KEY_PATTERN = /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----/;
 
 const SENSITIVE_KEY_PATTERN =
-  /(?:TOKEN|SECRET|API[-_]?KEY|PASSWORD|PASSWD|AUTH|PRIVATE[-_]?KEY|CREDENTIAL)/i;
+  /(?:TOKEN|SECRET|API[-_]?KEY|ACCESS[-_]?KEY|PASSWORD|PASSWD|AUTH|PRIVATE[-_]?KEY|CREDENTIAL)/i;
 
 const SENSITIVE_QUERY_KEYS = new Set([
   'token',
@@ -50,7 +50,8 @@ const SENSITIVE_QUERY_KEYS = new Set([
   'id_token',
 ]);
 
-const URL_WITH_SCHEME_REGEX = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/i;
+// The scheme length is bounded so long runs like `a.a.a.` cannot make matching quadratic.
+const URL_WITH_SCHEME_REGEX = /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s"'<>]+/i;
 
 export function maskSecretValue(value: string): string {
   // Already masked (text can be redacted more than once): keep it stable.
@@ -159,6 +160,15 @@ function isLocalPathOrUrl(value: string): boolean {
   return false;
 }
 
+/** `{"apiKey":"x"}` or `{"Authorization":"Bearer x"}` passed whole in an argument or variable. */
+function findSecretInJson(value: string): string | null {
+  const pairs = /"([^"\\]{1,100})\\{0,3}"\s{0,8}:\s{0,8}\\{0,3}"([^"\\]+)/g;
+  for (const [, key = '', inner = ''] of value.matchAll(pairs)) {
+    if (!inner.includes('****') && checkKeyValueSecret(key, inner, true)) return inner;
+  }
+  return null;
+}
+
 function checkKeyValueSecret(
   key: string,
   value: string,
@@ -169,6 +179,9 @@ function checkKeyValueSecret(
   if (provider) {
     return { rule: provider.rule, secretForPreview: provider.rawMatch };
   }
+
+  const inJson = findSecretInJson(value);
+  if (inJson) return { rule: 'sensitive-key', secretForPreview: inJson };
 
   if (isEnvReference(value)) return null;
 
@@ -183,7 +196,7 @@ function checkKeyValueSecret(
   }
 
   if (
-    SENSITIVE_KEY_PATTERN.test(key) &&
+    (SENSITIVE_KEY_PATTERN.test(key) || (isHeader && /^cookie$/i.test(key))) &&
     value.length >= 12 &&
     !isLocalPathOrUrl(value)
   ) {
@@ -191,6 +204,35 @@ function checkKeyValueSecret(
   }
 
   return null;
+}
+
+/** `--flag` or `-f`; a random token can start with a single dash too. */
+function looksLikeFlag(arg: string): boolean {
+  return /^(?:--|-[A-Za-z]{0,15}$)/.test(arg);
+}
+
+interface HeaderArg {
+  prefix: string;
+  name: string;
+  value: string;
+}
+
+/**
+ * Parses an HTTP header given as one CLI argument, as `mcp-remote` and curl take it:
+ * `--header "Authorization: Bearer x"`, `--header=X-Api-Key:x`. A bare `name:value`
+ * is only a header after such a flag (`my-auth:1.2.3-alpine` is a Docker image).
+ */
+function parseHeaderArg(arg: string, previousArg: string | undefined): HeaderArg | null {
+  const match = /^((?:--?header=)?)([A-Za-z][A-Za-z0-9-]*):(\s*)(\S.*)$/is.exec(arg);
+  if (!match) return null;
+  const [, flag = '', name = '', space = '', value = ''] = match;
+  const isHeader =
+    flag !== '' ||
+    space !== '' ||
+    /^authorization$/i.test(name) ||
+    /^(?:--?header|-H)$/.test(previousArg ?? '');
+  if (!isHeader || value.startsWith('//')) return null;
+  return { prefix: `${flag}${name}:${space}`, name, value };
 }
 
 function parseUrlForScanning(rawUrl: string): URL | null {
@@ -433,6 +475,27 @@ export function scanMcpSecrets(
 
       for (let i = 0; i < server.args.length; i += 1) {
         const arg = server.args[i] ?? '';
+        const header = parseHeaderArg(arg, server.args[i - 1]);
+        const headerHit = header && checkKeyValueSecret(header.name, header.value, true);
+        if (headerHit) {
+          findings.push({
+            server: serverName,
+            location: `args[${i}]`,
+            rule: headerHit.rule,
+            preview: maskSecretValue(headerHit.secretForPreview),
+          });
+          continue;
+        }
+        const jsonSecret = findSecretInJson(arg);
+        if (jsonSecret) {
+          findings.push({
+            server: serverName,
+            location: `args[${i}]`,
+            rule: 'sensitive-key',
+            preview: maskSecretValue(jsonSecret),
+          });
+          continue;
+        }
         const eqIdx = arg.indexOf('=');
         if (eqIdx > 0) {
           const rawKey = arg.slice(0, eqIdx).replace(/^--+/, '');
@@ -457,7 +520,7 @@ export function scanMcpSecrets(
         // Two-arg CLI flag form: ["--api-key", "<secret>"]
         if (eqIdx === -1 && /^--?[A-Za-z0-9_.-]+$/.test(arg) && i + 1 < server.args.length) {
           const nextArg = server.args[i + 1] ?? '';
-          if (nextArg && !nextArg.startsWith('-')) {
+          if (nextArg && !looksLikeFlag(nextArg)) {
             const flagKey = arg.replace(/^-+/, '');
             const pairHit = checkKeyValueSecret(flagKey, nextArg, false);
             if (pairHit) {
@@ -637,7 +700,7 @@ function redactUrl(rawUrl: string): string {
 
 function redactAnyEmbeddedUrl(value: string): string {
   return value.replace(
-    /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi,
+    /\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s"'<>]+/gi,
     (rawUrl) => redactUrl(rawUrl),
   );
 }
@@ -679,6 +742,15 @@ export function redactMcpConfig(mcp: McpConfig): McpConfig {
       const nextArgs = [...server.args];
       for (let i = 0; i < nextArgs.length; i += 1) {
         const arg = nextArgs[i] ?? '';
+        const header = parseHeaderArg(arg, nextArgs[i - 1]);
+        if (header && checkKeyValueSecret(header.name, header.value, true)) {
+          nextArgs[i] = `${header.prefix}${maskSecretValue(header.value)}`;
+          continue;
+        }
+        if (findSecretInJson(arg)) {
+          nextArgs[i] = maskSecretValue(arg);
+          continue;
+        }
         const eqIdx = arg.indexOf('=');
         if (eqIdx > 0) {
           const rawKey = arg.slice(0, eqIdx).replace(/^--+/, '');
@@ -693,7 +765,7 @@ export function redactMcpConfig(mcp: McpConfig): McpConfig {
 
         if (eqIdx === -1 && /^--?[A-Za-z0-9_.-]+$/.test(arg) && i + 1 < nextArgs.length) {
           const nextArg = nextArgs[i + 1] ?? '';
-          if (nextArg && !nextArg.startsWith('-')) {
+          if (nextArg && !looksLikeFlag(nextArg)) {
             const flagKey = arg.replace(/^-+/, '');
             if (checkKeyValueSecret(flagKey, nextArg, false)) {
               nextArgs[i + 1] = maskSecretValue(nextArg);
@@ -726,7 +798,28 @@ export function redactMcpConfig(mcp: McpConfig): McpConfig {
   return { servers: redactedServers };
 }
 
+/** Masks secrets in any text dotai shows: diffs, errors and audit messages. */
 export function redactSecretsInText(text: string): string {
+  const escapedJson = redactKnownSecrets(text).replace(
+    /(\\"([^"\\]{1,100})\\"\s{0,8}:\s{0,8}\\")([^"\\]+)/g,
+    (full, prefix: string, key: string, value: string) =>
+      checkKeyValueSecret(key, value, true) ? `${prefix}${maskSecretValue(value)}` : full,
+  );
+  // `Authorization: Bearer x` inside a CLI argument or a server's error text.
+  return escapedJson.replace(
+    /\b(cookie|(?:proxy-)?authorization|x-api-key|[a-z-]{0,40}-token)(\s{0,8}:\s{0,8})((?:(?:Bearer|Basic|Token)\s{1,8})?)([^\s"'`,\\]+)/gi,
+    (full, name: string, sep: string, scheme: string, value: string) =>
+      checkKeyValueSecret(name, `${scheme}${value}`, true)
+        ? `${name}${sep}${scheme}${maskSecretValue(value)}`
+        : full,
+  );
+}
+
+/**
+ * The high-confidence part of `redactSecretsInText`. `dotai add` uses it to reject
+ * files, where the sample headers of ordinary documentation must not count.
+ */
+export function redactKnownSecrets(text: string): string {
   let out = text;
 
   // Mask PEM private key blocks (multiline raw or JSON-escaped)
@@ -743,7 +836,7 @@ export function redactSecretsInText(text: string): string {
   }
 
   // Mask URL credentials / sensitive query parameters for any URI scheme
-  out = out.replace(/\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]+/gi, (rawUrl) => redactUrl(rawUrl));
+  out = out.replace(/\b[a-z][a-z0-9+.-]{0,30}:\/\/[^\s"'<>]+/gi, (rawUrl) => redactUrl(rawUrl));
 
   // Mask JSON key-value pairs with sensitive keys (supports escaped characters inside string values)
   out = out.replace(
@@ -758,7 +851,7 @@ export function redactSecretsInText(text: string): string {
 
   // Mask TOML key = "value" or key = 'value' pairs with sensitive keys
   out = out.replace(
-    /^(\s*["']?([A-Za-z0-9_.-]+)["']?\s*=\s*)"((?:[^"\n\\]|\\.)*)"/gm,
+    /^([ \t]*["']?([A-Za-z0-9_.-]+)["']?[ \t]*=[ \t]*)"((?:[^"\n\\]|\\.)*)"/gm,
     (full, prefix: string, key: string, val: string) => {
       if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
         return `${prefix}"${maskSecretValue(val)}"`;
@@ -767,7 +860,7 @@ export function redactSecretsInText(text: string): string {
     },
   );
   out = out.replace(
-    /^(\s*["']?([A-Za-z0-9_.-]+)["']?\s*=\s*)'([^'\n]*)'/gm,
+    /^([ \t]*["']?([A-Za-z0-9_.-]+)["']?[ \t]*=[ \t]*)'([^'\n]*)'/gm,
     (full, prefix: string, key: string, val: string) => {
       if (checkKeyValueSecret(key, val, /^authorization$/i.test(key))) {
         return `${prefix}'${maskSecretValue(val)}'`;
@@ -778,7 +871,7 @@ export function redactSecretsInText(text: string): string {
 
   // Mask two-arg CLI flags in arrays: ["--api-key", "<secret>"] and ['--api-key', '<secret>']
   out = out.replace(
-    /("(--?[A-Za-z0-9_.-]+)"\s*,\s*)"((?!-)(?:[^"\\]|\\.)+)"/g,
+    /("(--?[A-Za-z0-9_.-]+)"\s*,\s*)"((?!--|-[A-Za-z]{1,15}")(?:[^"\\]|\\.)+)"/g,
     (full, prefix: string, flag: string, val: string) => {
       const rawKey = flag.replace(/^-+/, '');
       if (checkKeyValueSecret(rawKey, val, false)) {
@@ -788,7 +881,7 @@ export function redactSecretsInText(text: string): string {
     },
   );
   out = out.replace(
-    /('(--?[A-Za-z0-9_.-]+)'\s*,\s*)'((?!-)[^']+)'/g,
+    /('(--?[A-Za-z0-9_.-]+)'\s*,\s*)'((?!--|-[A-Za-z]{1,15}')[^']+)'/g,
     (full, prefix: string, flag: string, val: string) => {
       const rawKey = flag.replace(/^-+/, '');
       if (checkKeyValueSecret(rawKey, val, false)) {

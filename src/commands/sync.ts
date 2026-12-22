@@ -25,8 +25,8 @@ import {
 } from '../core/lockfile.js';
 import type { ConflictDecision, SyncConflictInfo } from '../core/prompt.js';
 import { scanMcpSecrets, type SecretFinding } from '../core/secrets.js';
-import { scanHiddenUnicode } from '../core/unicode.js';
-import { assertNoSymlinkInPath, guardWrite } from '../core/safe-path.js';
+import { revealJsonEscapes, scanHiddenUnicode } from '../core/unicode.js';
+import { assertNoSymlinkInPath, guardWrite, leavesRepository } from '../core/safe-path.js';
 import type { GeneratedFile, SyncScope, TargetName } from '../types.js';
 
 export type FileSyncStatus =
@@ -329,9 +329,12 @@ async function listFilesRecursive(
   return results;
 }
 
+/** Shown instead of a file that a link takes outside the project: it may be private. */
+const OUTSIDE_LINK_NOTE = '(symbolic link that leaves the project: content not read)\n';
+
 export async function runSync(options: SyncOptions): Promise<SyncResult> {
   const scope: SyncScope = options.scope ?? 'project';
-  const bundle = await loadSourceBundle(options.rootDir);
+  const bundle = await loadSourceBundle(options.rootDir, scope);
   const selectedTargets =
     options.targets && options.targets.length > 0
       ? options.targets
@@ -371,7 +374,9 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       const rawFile = stripBom(
         await fs.readFile(path.join(bundle.dotaiDir, relTarget), 'utf8'),
       );
-      const hits = scanHiddenUnicode(rawFile);
+      const hits = scanHiddenUnicode(
+        relTarget === bundle.config.mcpFile ? revealJsonEscapes(rawFile) : rawFile,
+      );
       if (hits.length > 0) {
         unicodeFindings.push({
           file: `${DOTAI_DIR_NAME}/${relTarget.replace(/\\/g, '/')}`,
@@ -496,7 +501,9 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       continue;
     }
 
-    const existing = await readNormalized(fullPath);
+    const existing = (await leavesRepository(bundle.rootDir, fullPath, scope))
+      ? OUTSIDE_LINK_NOTE
+      : await readNormalized(fullPath);
     let nextContent = file.content.replace(/\r\n/g, '\n');
 
     const blockedBy = file.conflictsWith
@@ -519,6 +526,18 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       if (merged !== null) {
         nextContent = merged;
         file.content = merged;
+      } else if (existing.trim() !== '' && existing !== OUTSIDE_LINK_NOTE) {
+        // Settings with comments (JSONC) or a syntax error cannot be merged, and
+        // replacing them would delete every other setting, whatever the policy.
+        outOfSync = true;
+        hasConflicts = true;
+        files.push({
+          file,
+          status: 'conflict',
+          previousContent: existing,
+          blockedBy: file.relativePath,
+        });
+        continue;
       }
     }
 
@@ -609,6 +628,7 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
       expectedPaths.add(spec.relativePath);
 
       const fullPath = path.join(bundle.rootDir, ...spec.relativePath.split('/'));
+      if (await leavesRepository(bundle.rootDir, fullPath, scope)) continue;
       const existing = await readNormalized(fullPath);
       if (existing === null) continue;
 
@@ -920,6 +940,9 @@ export async function runSync(options: SyncOptions): Promise<SyncResult> {
           ? `${DOTAI_DIR_NAME}/${entry.file.sourceRelativePath}`
           : entry.file.relativePath;
         await assertNoSymlinkInPath(bundle.rootDir, path.join(bundle.rootDir, ...rel.split('/')));
+        if (entry.previousContent === OUTSIDE_LINK_NOTE) {
+          throw new Error(`Refusing to import "${entry.file.relativePath}": it is a symbolic link that leaves the project.`);
+        }
       }
     }
     for (const writeTask of pendingWrites) {

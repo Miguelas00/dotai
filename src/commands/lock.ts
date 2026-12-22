@@ -26,7 +26,7 @@ export interface LockResult {
 
 export async function runLock(options: LockOptions): Promise<LockResult> {
   const rootDir = path.resolve(options.rootDir);
-  const bundle = await loadSourceBundle(rootDir);
+  const bundle = await loadSourceBundle(rootDir, options.scope);
   const lockPath = `${DOTAI_DIR_NAME}/${LOCKFILE_NAME}`;
   const existing = await readLockfile(bundle.dotaiDir);
 

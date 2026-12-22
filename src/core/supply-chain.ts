@@ -165,7 +165,7 @@ function isPinnedPythonPackage(spec: string): boolean {
   if (/@latest$/i.test(spec)) return false;
   const eqIdx = spec.indexOf('==');
   if (eqIdx !== -1) {
-    return /\d/.test(spec.slice(eqIdx + 2));
+    return /^\s*\d[^*]*$/.test(spec.slice(eqIdx + 2)); // ==1.* floats
   }
   const atIdx = spec.indexOf('@');
   if (atIdx !== -1) {
@@ -215,7 +215,7 @@ export function scanMcpSupplyChain(
           code: 'mcp-unpinned-package',
           severity: 'warn',
           location: `args[${pkg.index}]`,
-          message: `Server "${serverName}" runs unpinned package "${pkg.spec}" via ${baseCmd}. Pin a concrete version (e.g. "${packageName(pkg.spec)}@1.2.3") to prevent supply-chain rug pulls.`,
+          message: `Server "${serverName}" runs unpinned package "${redactSecretsInText(pkg.spec)}" via ${baseCmd}. Pin a concrete version (e.g. "${redactSecretsInText(packageName(pkg.spec))}@1.2.3") to prevent supply-chain rug pulls.`,
         });
       }
     } else if (UV_RUNNERS.has(baseCmd)) {
@@ -226,7 +226,7 @@ export function scanMcpSupplyChain(
           code: 'mcp-unpinned-package',
           severity: 'warn',
           location: `args[${pkg.index}]`,
-          message: `Server "${serverName}" runs unpinned Python package "${pkg.spec}" via ${baseCmd}. Pin a version (e.g. "${pkg.spec}==1.2.3") to prevent supply-chain rug pulls.`,
+          message: `Server "${serverName}" runs unpinned Python package "${redactSecretsInText(pkg.spec)}" via ${baseCmd}. Pin a version (e.g. "${redactSecretsInText(pkg.spec)}==1.2.3") to prevent supply-chain rug pulls.`,
         });
       }
     }

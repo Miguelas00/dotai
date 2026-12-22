@@ -12,7 +12,10 @@ import {
   CONFIG_FILE_NAME,
   DOTAI_DIR_NAME,
   isBinaryBuffer,
+  loadDotaiConfig,
+  resolveConfinedDotaiPath,
   slugifyFilename,
+  toDotaiLabel,
 } from '../core/loader.js';
 import type {
   ImportConflictDecision,
@@ -27,7 +30,7 @@ import {
   type SyncScope,
   type TargetName,
 } from '../types.js';
-import { guardWrite } from '../core/safe-path.js';
+import { guardWrite, leavesRepository } from '../core/safe-path.js';
 
 export interface ImportOptions {
   rootDir: string;
@@ -46,6 +49,8 @@ export interface ImportResult {
   importedIgnorePatterns: number;
   skillConflicts: string[];
   createdConfig: boolean;
+  /** Tool files not read because a symbolic link takes them outside the project */
+  skippedLinks?: string[];
 }
 
 async function readIfExists(filePath: string): Promise<string | null> {
@@ -521,8 +526,16 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   const matchesSource = (target: TargetName): boolean =>
     !sourceFilter || sourceFilter.has(target);
   const dotaiDir = path.join(rootDir, DOTAI_DIR_NAME);
-  const rulesDir = path.join(dotaiDir, 'rules');
-  const skillsDir = path.join(dotaiDir, 'skills');
+  if (await leavesRepository(rootDir, path.join(dotaiDir, CONFIG_FILE_NAME), scope)) {
+    throw new Error(`Refusing to read ${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}: it is a symbolic link that leaves the project.`);
+  }
+  // Import into the folders and files config.json names: sync only reads those.
+  const config = await loadDotaiConfig(dotaiDir);
+  const rulesDir = resolveConfinedDotaiPath(dotaiDir, config.rulesDir, 'rulesDir');
+  const skillsDir = resolveConfinedDotaiPath(dotaiDir, config.skillsDir, 'skillsDir');
+  const mcpPath = resolveConfinedDotaiPath(dotaiDir, config.mcpFile, 'mcpFile');
+  const ignorePath = resolveConfinedDotaiPath(dotaiDir, config.ignoreFile, 'ignoreFile');
+  const label = (target: string): string => `${DOTAI_DIR_NAME}/${toDotaiLabel(dotaiDir, target)}`;
 
   await guardWrite(rootDir, rulesDir, scope);
   await fs.mkdir(rulesDir, { recursive: true });
@@ -534,6 +547,14 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     importedIgnorePatterns: 0,
     skillConflicts: [],
     createdConfig: false,
+  };
+
+  const skipLink = async (target: string): Promise<boolean> => {
+    if (!(await leavesRepository(rootDir, target, scope))) return false;
+    const rel = path.relative(rootDir, target).split(path.sep).join('/');
+    result.skippedLinks ??= [];
+    if (!result.skippedLinks.includes(rel)) result.skippedLinks.push(rel);
+    return true;
   };
 
   // Ensure config.json exists
@@ -568,7 +589,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         { target: 'cline', dir: path.join(rootDir, '.clinerules') },
       ];
   for (const { target, dir } of multiDirEntries) {
-    if (!matchesSource(target)) continue;
+    if (!matchesSource(target) || (await skipLink(dir))) continue;
     try {
       const entries = await fs.readdir(dir, { withFileTypes: true });
       for (const entry of entries) {
@@ -668,7 +689,9 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
   for (const item of singleFiles) {
     if (!matchesSource(item.target)) continue;
-    const raw = await readIfExists(path.join(rootDir, ...item.rel.split('/')));
+    const sourcePath = path.join(rootDir, ...item.rel.split('/'));
+    if (await skipLink(sourcePath)) continue;
+    const raw = await readIfExists(sourcePath);
     if (!raw || !raw.trim() || isGeneratedByDotai(raw)) continue;
     ruleSources.push({ slug: item.slug, raw, fallbackDesc: item.desc });
   }
@@ -692,7 +715,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
     await guardWrite(rootDir, destPath, scope);
     await fs.writeFile(destPath, formatted, 'utf8');
-    result.importedRules.push(`${DOTAI_DIR_NAME}/rules/${source.slug}.md`);
+    result.importedRules.push(label(destPath));
   }
 
   // 2. Collect skills from tool skill directories with conflict detection
@@ -724,6 +747,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
   for (const { target, relRoot } of skillRootEntries) {
     if (!matchesSource(target)) continue;
     const absRoot = path.join(rootDir, ...relRoot.split('/'));
+    if (await skipLink(absRoot)) continue;
     let skillEntries: Array<{ name: string; isDirectory(): boolean }>;
     try {
       skillEntries = await fs.readdir(absRoot, { withFileTypes: true });
@@ -820,7 +844,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
           const decision = await options.resolveSkillConflict({
             slug: item.slug,
             fileRelativePath: item.rel,
-            existingSource: `${DOTAI_DIR_NAME}/skills/${key}`,
+            existingSource: label(destPath),
             incomingSource: item.sourceLabel,
           });
           if (decision === 'keep-existing') {
@@ -833,7 +857,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       await guardWrite(rootDir, destPath, scope);
       await fs.mkdir(path.dirname(destPath), { recursive: true });
       await fs.writeFile(destPath, item.binaryContent);
-      result.importedSkills.push(`${DOTAI_DIR_NAME}/skills/${key}`);
+      result.importedSkills.push(label(destPath));
       continue;
     }
 
@@ -854,7 +878,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
         const decision = await options.resolveSkillConflict({
           slug: item.slug,
           fileRelativePath: item.rel,
-          existingSource: `${DOTAI_DIR_NAME}/skills/${key}`,
+          existingSource: label(destPath),
           incomingSource: item.sourceLabel,
         });
         if (decision === 'keep-existing') {
@@ -868,24 +892,31 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     await guardWrite(rootDir, destPath, scope);
     await fs.mkdir(path.dirname(destPath), { recursive: true });
     await fs.writeFile(destPath, item.content, 'utf8');
-    result.importedSkills.push(`${DOTAI_DIR_NAME}/skills/${key}`);
+    result.importedSkills.push(label(destPath));
   }
 
   // 3. Collect MCP servers
-  const mcpPath = path.join(dotaiDir, 'mcp.json');
   const existingMcpRaw = await readIfExists(mcpPath);
+  let existingMcp: Record<string, unknown> = {};
   if (existingMcpRaw !== null) {
     try {
-      JSON.parse(stripBom(existingMcpRaw));
+      const parsed: unknown = JSON.parse(existingMcpRaw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        existingMcp = parsed as Record<string, unknown>;
+      }
     } catch (err) {
       throw new Error(
-        `Invalid JSON in ${DOTAI_DIR_NAME}/mcp.json: ${(err as Error).message}. Fix or remove it before running "dotai import".`,
+        `Invalid JSON in ${label(mcpPath)}: ${(err as Error).message}. Fix or remove it before running "dotai import".`,
       );
     }
   }
-  const mergedServers: Record<string, McpServerConfig> = existingMcpRaw
-    ? extractMcpServers(existingMcpRaw)
-    : Object.create(null);
+  // Keep what is already there untouched, including keys and entries dotai does not
+  // understand: importing must never drop part of the user's own file.
+  const serversKey = !existingMcp.servers && existingMcp.mcpServers ? 'mcpServers' : 'servers';
+  const mergedServers: Record<string, unknown> = Object.assign(
+    Object.create(null),
+    typeof existingMcp[serversKey] === 'object' ? existingMcp[serversKey] : {},
+  );
 
   const mcpSourceEntries: Array<{ target: TargetName; rel: string }> = isGlobal
     ? [
@@ -911,7 +942,9 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
   for (const { target, rel } of mcpSourceEntries) {
     if (!matchesSource(target)) continue;
-    const raw = await readIfExists(path.join(rootDir, ...rel.split('/')));
+    const sourcePath = path.join(rootDir, ...rel.split('/'));
+    if (await skipLink(sourcePath)) continue;
+    const raw = await readIfExists(sourcePath);
     if (!raw) continue;
     const found = rel.endsWith('.toml')
       ? extractCodexTomlMcpServers(raw)
@@ -933,16 +966,16 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
       Object.entries(mergedServers).sort(([a], [b]) => a.localeCompare(b, 'en')),
     );
     await guardWrite(rootDir, mcpPath, scope);
+    await fs.mkdir(path.dirname(mcpPath), { recursive: true });
     await fs.writeFile(
       mcpPath,
-      `${JSON.stringify({ servers: sortedServers }, null, 2)}\n`,
+      `${JSON.stringify({ ...existingMcp, [serversKey]: sortedServers }, null, 2)}\n`,
       'utf8',
     );
   }
 
   // 4. Collect ignore patterns from project ignore files
   if (!isGlobal) {
-    const ignorePath = path.join(dotaiDir, 'ignore');
     const existingIgnoreRaw = await readIfExists(ignorePath);
     const existingPatterns = existingIgnoreRaw
       ? existingIgnoreRaw
@@ -962,7 +995,9 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
     for (const src of ignoreSources) {
       if (!matchesSource(src.target)) continue;
-      const raw = await readIfExists(path.join(rootDir, src.rel));
+      const sourcePath = path.join(rootDir, src.rel);
+      if (await skipLink(sourcePath)) continue;
+      const raw = await readIfExists(sourcePath);
       if (!raw || hasGeneratedBanner(raw, GENERATED_IGNORE_BANNER)) continue;
       for (const line of raw.replace(/\r\n/g, '\n').split('\n')) {
         const trimmed = line.trim();
@@ -977,6 +1012,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
 
     if (result.importedIgnorePatterns > 0) {
       await guardWrite(rootDir, ignorePath, scope);
+      await fs.mkdir(path.dirname(ignorePath), { recursive: true });
       await fs.writeFile(
         ignorePath,
         `${mergedPatterns.join('\n')}\n`,

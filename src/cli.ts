@@ -19,6 +19,7 @@ import {
   promptImportConflict,
   promptSyncConflict,
 } from './core/prompt.js';
+import { printable, printableLines } from './core/printable.js';
 import { redactSecretsInText } from './core/secrets.js';
 import {
   parseTargetsOption,
@@ -62,7 +63,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.15.3');
+  .version('0.15.4');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -188,7 +189,7 @@ program
           );
           for (const finding of result.secretFindings) {
             console.error(
-              `  ${pc.red('x')} ${pc.bold(finding.server)} (${finding.location}) [${finding.rule}: ${finding.preview}]`,
+              `  ${pc.red('x')} ${pc.bold(printable(finding.server))} (${printable(finding.location)}) [${finding.rule}: ${printable(finding.preview)}]`,
             );
           }
           console.error(
@@ -203,7 +204,7 @@ program
           );
           for (const u of result.unicodeFindings) {
             console.error(
-              `  ${pc.red('x')} ${pc.bold(u.file)} (${u.count} hidden: ${u.categories.join(', ')})`,
+              `  ${pc.red('x')} ${pc.bold(printable(u.file))} (${u.count} hidden: ${u.categories.join(', ')})`,
             );
           }
           console.error(
@@ -218,7 +219,7 @@ program
           );
           for (const d of result.lockDrift) {
             console.error(
-              `  ${pc.red('x')} [${d.kind}] ${pc.bold(d.id)} (${d.change})`,
+              `  ${pc.red('x')} [${d.kind}] ${pc.bold(printable(d.id))} (${d.change})`,
             );
           }
           console.error(
@@ -252,11 +253,13 @@ program
                     ? pc.cyan('< import  ')
                     : pc.dim('= synced  ');
         const targetLabel = pc.dim(`[${item.file.target}]`);
-        console.log(`${tag} ${item.file.relativePath} ${targetLabel}`);
+        console.log(`${tag} ${printable(item.file.relativePath)} ${targetLabel}`);
         if (item.blockedBy) {
           console.log(
             pc.dim(
-              `           ${item.blockedBy} exists and dotai does not edit it: add the MCP servers there yourself, or remove it so dotai can write ${item.file.relativePath}.`,
+              item.blockedBy === item.file.relativePath
+                ? `           ${item.blockedBy} is not plain JSON (comments or a syntax error), so dotai leaves it alone: add the MCP servers there yourself, or make it valid JSON.`
+                : `           ${item.blockedBy} exists and dotai does not edit it: add the MCP servers there yourself, or remove it so dotai can write ${item.file.relativePath}.`,
             ),
           );
         }
@@ -347,7 +350,7 @@ program
               ? pc.magenta
               : pc.yellow;
       console.log(
-        `\n${pc.bold(pc.cyan(item.file.relativePath))} ${statusColor(`(${item.status})`)}`,
+        `\n${pc.bold(pc.cyan(printable(item.file.relativePath)))} ${statusColor(`(${item.status})`)}`,
       );
       if (item.file.binaryContent) {
         if (item.status === 'created') {
@@ -374,11 +377,11 @@ program
         if (line.type === 'ellipsis') {
           console.log(pc.dim('  ...'));
         } else if (line.type === 'add') {
-          console.log(pc.green(`+ ${line.text}`));
+          console.log(pc.green(`+ ${printable(line.text)}`));
         } else if (line.type === 'remove') {
-          console.log(pc.red(`- ${line.text}`));
+          console.log(pc.red(`- ${printable(line.text)}`));
         } else {
-          console.log(pc.dim(`  ${line.text}`));
+          console.log(pc.dim(`  ${printable(line.text)}`));
         }
       }
     }
@@ -429,7 +432,7 @@ program
                 ? pc.magenta('conflict')
                 : pc.green('synced  ');
       console.log(
-        `${badge}  ${item.file.relativePath} ${pc.dim(`(${item.file.target})`)}`,
+        `${badge}  ${printable(item.file.relativePath)} ${pc.dim(`(${item.file.target})`)}`,
       );
     }
 
@@ -489,7 +492,7 @@ program
           );
           for (const hit of result.secretFindings) {
             console.error(
-              `  ${pc.red('x')} ${hit.server} (${hit.location}): ${hit.rule} [${hit.preview}]`,
+              `  ${pc.red('x')} ${printable(hit.server)} (${printable(hit.location)}): ${hit.rule} [${printable(hit.preview)}]`,
             );
           }
           return;
@@ -500,7 +503,7 @@ program
           );
           for (const hit of result.unicodeFindings) {
             console.error(
-              `  ${pc.red('x')} ${hit.file}: ${hit.count} hidden char(s) (${hit.categories.join(', ')})`,
+              `  ${pc.red('x')} ${printable(hit.file)}: ${hit.count} hidden char(s) (${hit.categories.join(', ')})`,
             );
           }
           return;
@@ -510,7 +513,7 @@ program
             `${pc.dim(`[${time}]`)} ${pc.red('Safe Sync blocked writing due to .dotai/lock.json drift:')}`,
           );
           for (const item of result.lockDrift) {
-            console.error(`  ${pc.red('x')} [${item.kind}] ${item.id} (${item.change})`);
+            console.error(`  ${pc.red('x')} [${item.kind}] ${printable(item.id)} (${item.change})`);
           }
           return;
         }
@@ -535,7 +538,7 @@ program
                 : item.status === 'deleted'
                   ? pc.red('-')
                   : pc.yellow('~');
-            console.log(`  ${sym} ${item.file.relativePath}`);
+            console.log(`  ${sym} ${printable(item.file.relativePath)}`);
           }
         }
         if (conflicts.length > 0) {
@@ -543,13 +546,13 @@ program
             `${pc.dim(`[${time}]`)} ${pc.yellow(`Skipped ${conflicts.length} conflicting file(s):`)}`,
           );
           for (const item of conflicts) {
-            console.error(`  ${pc.yellow('!')} ${item.file.relativePath} [${item.file.target}]`);
+            console.error(`  ${pc.yellow('!')} ${printable(item.file.relativePath)} [${item.file.target}]`);
           }
         }
       },
       onError(err) {
         const message = err instanceof Error ? err.message : String(err);
-        console.error(`${pc.red('Sync error:')} ${message}`);
+        console.error(`${pc.red('Sync error:')} ${printableLines(redactSecretsInText(message))}`);
       },
     });
 
@@ -650,13 +653,13 @@ program
       console.log(`${pc.green('+ created')}  .dotai/config.json`);
     }
     for (const rule of result.importedRules) {
-      console.log(`${pc.green('+ rule   ')}  ${rule}`);
+      console.log(`${pc.green('+ rule   ')}  ${printable(rule)}`);
     }
     for (const skill of result.importedSkills) {
-      console.log(`${pc.green('+ skill  ')}  ${skill}`);
+      console.log(`${pc.green('+ skill  ')}  ${printable(skill)}`);
     }
     for (const server of result.importedServers) {
-      console.log(`${pc.green('+ mcp    ')}  ${server}`);
+      console.log(`${pc.green('+ mcp    ')}  ${printable(server)}`);
     }
     if (result.importedIgnorePatterns > 0) {
       console.log(
@@ -664,10 +667,14 @@ program
       );
     }
 
+    for (const link of result.skippedLinks ?? []) {
+      console.log(pc.yellow(`! skipped  ${printable(link)}: symbolic link that leaves the project`));
+    }
+
     if (result.skillConflicts.length > 0 && !isInteractive && !opts.force) {
       console.log(
         pc.yellow(
-          `\n! warning: ${result.skillConflicts.length} skill conflict(s) kept first source (${result.skillConflicts.join(', ')}). Re-run interactively or with \`--force\` to override.`,
+          `\n! warning: ${result.skillConflicts.length} skill conflict(s) kept first source (${printable(result.skillConflicts.join(', '))}). Re-run interactively or with \`--force\` to override.`,
         ),
       );
     }
@@ -763,7 +770,7 @@ program
       if (result.fixesApplied.length > 0) {
         console.log(pc.bold('Applied Fixes'));
         for (const fixMsg of result.fixesApplied) {
-          console.log(`  ${pc.green('+ fixed')}  ${fixMsg}`);
+          console.log(`  ${pc.green('+ fixed')}  ${printable(fixMsg)}`);
         }
         console.log('');
       }
@@ -852,8 +859,8 @@ program
             const statusText =
               srv.status === 'ok'
                 ? `${pc.green('ok')}     ${srv.toolCount} tool(s)  ~${srv.estimatedTokens.toLocaleString('en-US')} tok  ${pc.dim(`(${srv.durationMs}ms)`)}`
-                : `${pc.yellow(srv.status.padEnd(6))} ${srv.error ?? ''}`;
-            console.log(`  ${pc.cyan(srv.server.padEnd(16))} ${statusText}`);
+                : `${pc.yellow(srv.status.padEnd(6))} ${printable(srv.error ?? '')}`;
+            console.log(`  ${pc.cyan(printable(srv.server).padEnd(16))} ${statusText}`);
           }
           console.log(
             `\nTotal MCP overhead: ${pc.bold(String(result.mcpProbe.totalTools))} tool(s), ~${pc.bold(result.mcpProbe.totalEstimatedTokens.toLocaleString('en-US'))} pre-prompt token(s)`,
@@ -877,9 +884,9 @@ program
             ? ` ${pc.dim(`[${finding.target}]`)}`
             : '';
           console.log(
-            `  ${badge}  ${pc.dim(finding.code)}  ${pc.bold(finding.file)}${targetSuffix}`,
+            `  ${badge}  ${pc.dim(finding.code)}  ${pc.bold(printable(finding.file))}${targetSuffix}`,
           );
-          console.log(`         ${finding.message}`);
+          console.log(`         ${printable(finding.message)}`);
         }
         console.log('');
       }
@@ -948,7 +955,7 @@ program
           ),
         );
         for (const d of result.drift) {
-          console.error(`  ${pc.red('x')} [${d.kind}] ${pc.bold(d.id)} (${d.change})`);
+          console.error(`  ${pc.red('x')} [${d.kind}] ${pc.bold(printable(d.id))} (${d.change})`);
         }
         process.exitCode = 1;
         return;
@@ -995,7 +1002,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.15.3',
+        version: '0.15.4',
       });
 
       console.log(
@@ -1018,6 +1025,6 @@ program
 
 program.parseAsync(process.argv).catch((err: unknown) => {
   const message = err instanceof Error ? err.message : String(err);
-  console.error(`${pc.red('Error:')} ${message}`);
+  console.error(`${pc.red('Error:')} ${printableLines(redactSecretsInText(message))}`);
   process.exitCode = 1;
 });
