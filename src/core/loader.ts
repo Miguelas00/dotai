@@ -225,7 +225,7 @@ export async function loadSourceBundle(
   if (await fileExists(skillsPath)) {
     const entries = await fs.readdir(skillsPath, { withFileTypes: true });
     const skillDirs = entries
-      .filter((entry) => entry.isDirectory())
+      .filter((entry) => entry.isDirectory() && !(skipPrivate && isPrivateName(entry.name)))
       .map((entry) => entry.name)
       .sort((a, b) => a.localeCompare(b, 'en'));
 

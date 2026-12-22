@@ -759,7 +759,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     }
 
     for (const dirEntry of skillEntries) {
-      if (!dirEntry.isDirectory()) continue;
+      if (!dirEntry.isDirectory() || (skipPrivate && isPrivateName(dirEntry.name))) continue;
       const slug = slugifyFilename(dirEntry.name);
       const skillPath = path.join(absRoot, dirEntry.name);
       const files = await listSkillFilesRecursive(skillPath, skillPath, skipPrivate);

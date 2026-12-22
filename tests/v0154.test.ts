@@ -322,11 +322,14 @@ describe.skipIf(process.platform === 'win32')('links that leave the project', ()
       'packages/api/SKILL.md': skill,
       'packages/api/.env': 'K=1',
       'packages/api/.git/config': 'x',
+      'packages/.git/config': 'x',
+      'packages/.env.d/keys': 'K=1',
     });
     await fs.symlink('../packages', path.join(dir, '.dotai/skills'));
     await fs.mkdir(path.join(dir, '.claude'));
     await fs.symlink('../packages', path.join(dir, '.claude/skills'));
     const bundle = await loadSourceBundle(dir);
+    expect(bundle.skills.map((s) => s.slug)).toEqual(['api']);
     expect(bundle.skills[0]!.files.map((f) => f.relativePath)).toEqual(['SKILL.md']);
     await fs.rm(path.join(dir, '.dotai/skills'));
     expect((await runImport({ rootDir: dir })).importedSkills).toEqual(['.dotai/skills/api/SKILL.md']);
