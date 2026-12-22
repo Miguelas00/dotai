@@ -63,7 +63,7 @@ program
   .description(
     'Single source of truth to sync AI coding rules, skills, and MCP configs across tools.',
   )
-  .version('0.15.4');
+  .version('0.15.5');
 
 function printLegacyHint(legacyOrphans: string[]): void {
   if (legacyOrphans.length === 0) return;
@@ -668,7 +668,7 @@ program
     }
 
     for (const link of result.skippedLinks ?? []) {
-      console.log(pc.yellow(`! skipped  ${printable(link)}: symbolic link that leaves the project`));
+      console.log(pc.yellow(`! skipped  ${printable(link)}: symbolic link that leaves the project or points to private files`));
     }
 
     if (result.skillConflicts.length > 0 && !isInteractive && !opts.force) {
@@ -1002,7 +1002,7 @@ program
         defaultScope,
         port,
         open: opts.open,
-        version: '0.15.4',
+        version: '0.15.5',
       });
 
       console.log(

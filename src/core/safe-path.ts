@@ -70,10 +70,31 @@ async function repositoryRoot(realRoot: string): Promise<string> {
   }
 }
 
+/** `.git` and `.env*`: never read through a link, at any depth. */
+export function isPrivateName(name: string): boolean {
+  return /^\.(?:git|env(?:\..*)?)$/i.test(name);
+}
+
+/** True when a symbolic link takes part in `target`, between the project root and it. */
+export async function isReadThroughLink(rootDir: string, target: string): Promise<boolean> {
+  try {
+    const [realRoot, realTarget] = await Promise.all([fs.realpath(rootDir), fs.realpath(target)]);
+    return realTarget !== path.join(realRoot, path.relative(path.resolve(rootDir), path.resolve(target)));
+  } catch {
+    return false; // missing or dangling: there is nothing to read
+  }
+}
+
+function isInside(folder: string, target: string): boolean {
+  const rel = path.relative(folder, target);
+  return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+
 /**
- * True when `target` exists but links lead it outside the project's repository.
- * Reading it would copy private files (`.dotai/skills -> ../../.ssh`) into the
- * project. Links that stay inside the repository (monorepos) are fine.
+ * True when `target` exists but links lead it outside the project's repository, or
+ * to a private part of it: `.git/`, a `.env` file, or a folder that contains the
+ * project. Reading it would copy private files into the generated ones. Other
+ * links inside the repository (monorepos) are fine.
  */
 export async function leavesRepository(
   rootDir: string,
@@ -81,13 +102,10 @@ export async function leavesRepository(
   scope: SyncScope = 'project',
 ): Promise<boolean> {
   if (scope === 'global') return false;
-  let realTarget: string;
-  try {
-    realTarget = await fs.realpath(target);
-  } catch {
-    return false; // missing or dangling: there is nothing to read
-  }
-  const boundary = await repositoryRoot(await fs.realpath(rootDir));
-  const rel = path.relative(boundary, realTarget);
-  return rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel);
+  if (!(await isReadThroughLink(rootDir, target))) return false;
+  const realTarget = await fs.realpath(target);
+  const realRoot = await fs.realpath(rootDir);
+  const boundary = await repositoryRoot(realRoot);
+  if (!isInside(boundary, realTarget) || isInside(realTarget, realRoot)) return true;
+  return path.relative(boundary, realTarget).split(path.sep).some(isPrivateName);
 }

@@ -30,7 +30,7 @@ import {
   type SyncScope,
   type TargetName,
 } from '../types.js';
-import { guardWrite, leavesRepository } from '../core/safe-path.js';
+import { guardWrite, isPrivateName, isReadThroughLink, leavesRepository } from '../core/safe-path.js';
 
 export interface ImportOptions {
   rootDir: string;
@@ -68,6 +68,7 @@ function isGeneratedByDotai(content: string): boolean {
 async function listSkillFilesRecursive(
   baseDir: string,
   currentDir: string,
+  skipPrivate: boolean,
 ): Promise<Array<{ rel: string; content: string; binaryContent?: Buffer }>> {
   let entries: Array<{ name: string; isFile(): boolean; isDirectory(): boolean }>;
   try {
@@ -80,9 +81,10 @@ async function listSkillFilesRecursive(
   const collected: Array<{ rel: string; content: string; binaryContent?: Buffer }> = [];
 
   for (const entry of entries) {
+    if (skipPrivate && isPrivateName(entry.name)) continue;
     const fullPath = path.join(currentDir, entry.name);
     if (entry.isDirectory()) {
-      collected.push(...(await listSkillFilesRecursive(baseDir, fullPath)));
+      collected.push(...(await listSkillFilesRecursive(baseDir, fullPath, skipPrivate)));
     } else if (entry.isFile()) {
       const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
       const buf = await fs.readFile(fullPath);
@@ -527,7 +529,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     !sourceFilter || sourceFilter.has(target);
   const dotaiDir = path.join(rootDir, DOTAI_DIR_NAME);
   if (await leavesRepository(rootDir, path.join(dotaiDir, CONFIG_FILE_NAME), scope)) {
-    throw new Error(`Refusing to read ${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}: it is a symbolic link that leaves the project.`);
+    throw new Error(`Refusing to read ${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}: it is a symbolic link that leaves the project or points to private files.`);
   }
   // Import into the folders and files config.json names: sync only reads those.
   const config = await loadDotaiConfig(dotaiDir);
@@ -748,6 +750,7 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     if (!matchesSource(target)) continue;
     const absRoot = path.join(rootDir, ...relRoot.split('/'));
     if (await skipLink(absRoot)) continue;
+    const skipPrivate = !isGlobal && (await isReadThroughLink(rootDir, absRoot));
     let skillEntries: Array<{ name: string; isDirectory(): boolean }>;
     try {
       skillEntries = await fs.readdir(absRoot, { withFileTypes: true });
@@ -756,10 +759,10 @@ export async function runImport(options: ImportOptions): Promise<ImportResult> {
     }
 
     for (const dirEntry of skillEntries) {
-      if (!dirEntry.isDirectory()) continue;
+      if (!dirEntry.isDirectory() || (skipPrivate && isPrivateName(dirEntry.name))) continue;
       const slug = slugifyFilename(dirEntry.name);
       const skillPath = path.join(absRoot, dirEntry.name);
-      const files = await listSkillFilesRecursive(skillPath, skillPath);
+      const files = await listSkillFilesRecursive(skillPath, skillPath, skipPrivate);
       // A skill folder whose SKILL.md dotai generated is a copy of .dotai/skills:
       // its scripts and assets carry no banner, so skip the whole folder.
       const generatedSkill = files.some(

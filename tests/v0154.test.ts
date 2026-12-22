@@ -3,6 +3,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { renderCodexMcpToml } from '../src/adapters/shared.js';
 import { formatAddPreview, runAdd, type AddPreview } from '../src/commands/add.js';
 import { runAudit } from '../src/commands/audit.js';
 import { runImport } from '../src/commands/import.js';
@@ -50,6 +51,7 @@ describe('printable output', () => {
       'a\\u001b[2K\\n::stop-commands::x\\u202e',
     );
     expect(printable('niño\t✓')).toBe('niño\t✓');
+    expect(printable('a ##[add-mask]x')).toBe('a # #[add-mask]x');
     expect(printableLines('one\n::add-mask::x\n  two')).toBe('one\n: :add-mask::x\n  two');
     expect(escapeAnnotationData('a\u001bb\nc')).toBe('a\\u001bb%0Ac');
   });
@@ -154,6 +156,32 @@ describe('secrets in MCP arguments', () => {
     expect(scanMcpSecrets({ servers: { s: { command: 'x', args: [], env: ok } } })).toEqual([]);
   });
 
+  it('masks in text every secret the scanner reports', () => {
+    const args = [
+      ['--header', `X-Auth-Key: ${BEARER}`],
+      ['--header', `Authorization: ApiKey ${BEARER}`],
+      ['-H', `Cookie: a=1; session=${BEARER}`],
+      [`--header=X-Client-Secret:${BEARER}`],
+      ['-H', `Token: ${BEARER}`],
+      ['--config', `{"Cookie":"session=${BEARER}"}`],
+    ];
+    const configs: McpConfig[] = [
+      ...args.map((a) => stdio('x', a)),
+      { servers: { s: { url: 'https://h/', headers: { Cookie: `session=${BEARER}` } } } },
+    ];
+    for (const mcp of configs) {
+      expect(scanMcpSecrets(mcp), JSON.stringify(mcp)).toHaveLength(1);
+      for (const text of [JSON.stringify(mcp), JSON.stringify(mcp, null, 2), renderCodexMcpToml(mcp)]) {
+        expect(redactSecretsInText(text)).not.toContain(BEARER);
+      }
+    }
+    for (const header of ['Authorization: Bearer', 'X-Auth-Key:', 'Cookie:']) {
+      expect(redactSecretsInText(`run --header ${header} ${BEARER} --config ./a/b.json`)).not.toContain(BEARER);
+    }
+    const prose = 'Invalid token: expected a string. See https://example.com/docs: it explains more';
+    expect(redactSecretsInText(prose)).toBe(prose);
+  });
+
   it('masks headers inside free text', () => {
     expect(redactSecretsInText(`failed: Authorization: Bearer ${BEARER}`)).not.toContain(BEARER);
   });
@@ -177,7 +205,7 @@ describe('secrets in MCP arguments', () => {
     const started = Date.now();
     expect(extractInlineCodeSpans(`"${'`'.repeat(200_000)}`)).toEqual([]);
     expect(extractInlineCodeSpans('see `a/b.ts` and ``c d``')).toEqual(['a/b.ts', 'c d']);
-    for (const text of ['a.'.repeat(250_000), 'a-'.repeat(250_000), '\n'.repeat(500_000)]) {
+    for (const text of ['a.'.repeat(250_000), 'a-'.repeat(250_000), '\n'.repeat(500_000), 'a-b:'.repeat(125_000), 'x-token:/'.repeat(60_000)]) {
       expect(redactSecretsInText(text)).toBe(text);
     }
     expect(Date.now() - started).toBeLessThan(5000);
@@ -276,6 +304,37 @@ describe.skipIf(process.platform === 'win32')('links that leave the project', ()
     await expect(loadSourceBundle(dir)).rejects.toThrow(/leaves the project/);
   });
 
+  it('refuses links to .git, .env files or a folder that contains the project', async () => {
+    const dir = await project({ '.git/hooks/h': 'x', '.env.local': 'K=1', '.dotai/config.json': '{}' });
+    for (const target of ['../.git', '..']) {
+      await fs.symlink(target, path.join(dir, '.dotai/skills'));
+      await expect(loadSourceBundle(dir), target).rejects.toThrow(/private files/);
+      await fs.rm(path.join(dir, '.dotai/skills'));
+    }
+    await fs.symlink('.env.local', path.join(dir, 'CLAUDE.md'));
+    expect((await runImport({ rootDir: dir })).skippedLinks).toEqual(['CLAUDE.md']);
+  });
+
+  it('leaves out nested .env and .git when skills are read through a link', async () => {
+    const skill = '---\nname: api\ndescription: d\n---\nx\n';
+    const dir = await project({
+      '.dotai/config.json': '{}',
+      'packages/api/SKILL.md': skill,
+      'packages/api/.env': 'K=1',
+      'packages/api/.git/config': 'x',
+      'packages/.git/config': 'x',
+      'packages/.env.d/keys': 'K=1',
+    });
+    await fs.symlink('../packages', path.join(dir, '.dotai/skills'));
+    await fs.mkdir(path.join(dir, '.claude'));
+    await fs.symlink('../packages', path.join(dir, '.claude/skills'));
+    const bundle = await loadSourceBundle(dir);
+    expect(bundle.skills.map((s) => s.slug)).toEqual(['api']);
+    expect(bundle.skills[0]!.files.map((f) => f.relativePath)).toEqual(['SKILL.md']);
+    await fs.rm(path.join(dir, '.dotai/skills'));
+    expect((await runImport({ rootDir: dir })).importedSkills).toEqual(['.dotai/skills/api/SKILL.md']);
+  });
+
   it('import skips them and reports it', async () => {
     const dir = await withOutside({ '.claude/keep': '' });
     await fs.symlink('../outside/note.md', path.join(dir, 'CLAUDE.md'));
@@ -319,6 +378,18 @@ describe.skipIf(process.platform === 'win32')('sync and linked tool files', () =
     } finally {
       process.env.HOME = oldHome;
     }
+  });
+});
+
+describe('schema errors', () => {
+  it.each([
+    ['config.json', '{"targets":["nope"]}', /Invalid schema in \.dotai\/config\.json:\n  - targets\.0: .*"cursor"/],
+    ['mcp.json', '{"servers":{"a":{"command":5}}}', /Invalid schema in \.dotai\/mcp\.json:\n  - servers\.a/],
+  ])('explains what is wrong in %s without a JSON dump', async (file, content, expected) => {
+    const dir = await project({ [`.dotai/${file}`]: content });
+    const error = await loadSourceBundle(dir).then(() => null, (err: Error) => err);
+    expect(error?.message).toMatch(expected);
+    expect(error?.message).not.toContain('"code"');
   });
 });
 
