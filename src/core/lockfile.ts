@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { stripBom } from './frontmatter.js';
 import type { SourceBundle } from '../types.js';
 import { guardWrite } from './safe-path.js';
+import { parseWithSchema } from './schema-error.js';
 import type { SyncScope } from '../types.js';
 
 export const LOCKFILE_NAME = 'lock.json';
@@ -103,13 +104,7 @@ export async function readLockfile(
       `Invalid JSON in ${path.basename(dotaiDir)}/${LOCKFILE_NAME}: ${(err as Error).message}`,
     );
   }
-  try {
-    return DotaiLockfileSchema.parse(parsed);
-  } catch (err) {
-    throw new Error(
-      `Invalid schema in ${path.basename(dotaiDir)}/${LOCKFILE_NAME}: ${(err as Error).message}`,
-    );
-  }
+  return parseWithSchema(DotaiLockfileSchema, parsed, `${path.basename(dotaiDir)}/${LOCKFILE_NAME}`);
 }
 
 export async function writeLockfile(

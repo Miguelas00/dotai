@@ -381,6 +381,18 @@ describe.skipIf(process.platform === 'win32')('sync and linked tool files', () =
   });
 });
 
+describe('schema errors', () => {
+  it.each([
+    ['config.json', '{"targets":["nope"]}', /Invalid schema in \.dotai\/config\.json:\n  - targets\.0: .*"cursor"/],
+    ['mcp.json', '{"servers":{"a":{"command":5}}}', /Invalid schema in \.dotai\/mcp\.json:\n  - servers\.a/],
+  ])('explains what is wrong in %s without a JSON dump', async (file, content, expected) => {
+    const dir = await project({ [`.dotai/${file}`]: content });
+    const error = await loadSourceBundle(dir).then(() => null, (err: Error) => err);
+    expect(error?.message).toMatch(expected);
+    expect(error?.message).not.toContain('"code"');
+  });
+});
+
 describe('long-running commands', () => {
   // Windows does not let a watched folder be renamed.
   it.skipIf(process.platform === 'win32')('watch resumes when .dotai/ disappears and comes back', async () => {

@@ -13,6 +13,7 @@ import {
   type SyncScope,
 } from '../types.js';
 import { parseRuleMarkdown, stripBom } from './frontmatter.js';
+import { parseWithSchema } from './schema-error.js';
 import { isPrivateName, isReadThroughLink, leavesRepository } from './safe-path.js';
 
 export const DOTAI_DIR_NAME = '.dotai';
@@ -159,7 +160,7 @@ export async function loadDotaiConfig(dotaiDir: string): Promise<DotaiConfig> {
   } catch (err) {
     throw new Error(`Invalid JSON in ${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}: ${(err as Error).message}`);
   }
-  return DotaiConfigSchema.parse(parsedJson);
+  return parseWithSchema(DotaiConfigSchema, parsedJson, `${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}`);
 }
 
 export async function loadSourceBundle(
@@ -262,7 +263,7 @@ export async function loadSourceBundle(
         `Invalid JSON in ${path.relative(resolvedRoot, mcpPath)}: ${(err as Error).message}`,
       );
     }
-    mcp = McpConfigSchema.parse(parsedJson);
+    mcp = parseWithSchema(McpConfigSchema, parsedJson, `${DOTAI_DIR_NAME}/${toDotaiLabel(dotaiDir, mcpPath)}`);
   }
 
   const ignorePath = resolveConfinedDotaiPath(dotaiDir, config.ignoreFile, 'ignoreFile');
