@@ -32,6 +32,8 @@ export function startWatch(options: WatchOptions): WatchHandle {
   let running = false;
   let queued = false;
   let closed = false;
+  let watcher: fs.FSWatcher | null = null;
+  let waitTimer: ReturnType<typeof setTimeout> | null = null;
 
   const triggerSync = async (): Promise<void> => {
     if (closed) return;
@@ -51,6 +53,7 @@ export function startWatch(options: WatchOptions): WatchHandle {
       options.onSync?.(result);
     } catch (err) {
       options.onError?.(err);
+      if (!fs.existsSync(dotaiDir)) waitForFolder();
     } finally {
       running = false;
       if (queued) {
@@ -60,7 +63,33 @@ export function startWatch(options: WatchOptions): WatchHandle {
     }
   };
 
-  const watcher = watch(dotaiDir, { recursive: true }, (_event, filename) => {
+  // Switching git branches can remove .dotai/ for a while, and the watcher dies
+  // with the folder: wait for it to come back instead of ending silently.
+  const waitForFolder = (): void => {
+    watcher?.close();
+    watcher = null;
+    if (closed || waitTimer) return;
+    waitTimer = setTimeout(() => {
+      waitTimer = null;
+      if (closed) return;
+      try {
+        if (!fs.existsSync(dotaiDir)) return waitForFolder();
+        watcher = openWatcher();
+      } catch {
+        return waitForFolder();
+      }
+      void triggerSync();
+    }, 500);
+  };
+
+  const openWatcher = (): fs.FSWatcher => {
+    const opened = watch(dotaiDir, { recursive: true }, onChange);
+    // e.g. the folder becomes unreadable: report it instead of crashing.
+    opened.on('error', (err) => options.onError?.(err));
+    return opened;
+  };
+
+  const onChange = (_event: string, filename: string | Buffer | null): void => {
     if (typeof filename === 'string') {
       const normalized = filename.replace(/\\/g, '/').replace(/^\.\//, '');
       const base = path.posix.basename(normalized);
@@ -72,9 +101,8 @@ export function startWatch(options: WatchOptions): WatchHandle {
     timer = setTimeout(() => {
       void triggerSync();
     }, debounceMs);
-  });
-  // e.g. the .dotai/ folder is deleted or becomes unreadable: report it instead of crashing.
-  watcher.on('error', (err) => options.onError?.(err));
+  };
+  watcher = openWatcher();
 
   // Initial sync on start
   void triggerSync();
@@ -84,7 +112,8 @@ export function startWatch(options: WatchOptions): WatchHandle {
       closed = true;
       queued = false;
       if (timer) clearTimeout(timer);
-      watcher.close();
+      if (waitTimer) clearTimeout(waitTimer);
+      watcher?.close();
     },
   };
 }

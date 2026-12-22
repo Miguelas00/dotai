@@ -10,8 +10,10 @@ import {
   type SkillDocument,
   type SkillFile,
   type SourceBundle,
+  type SyncScope,
 } from '../types.js';
 import { parseRuleMarkdown, stripBom } from './frontmatter.js';
+import { leavesRepository } from './safe-path.js';
 
 export const DOTAI_DIR_NAME = '.dotai';
 export const CONFIG_FILE_NAME = 'config.json';
@@ -66,7 +68,7 @@ export function isBinaryBuffer(buf: Buffer): boolean {
   }
 }
 
-function resolveConfinedDotaiPath(dotaiDir: string, configuredPath: string, label: string): string {
+export function resolveConfinedDotaiPath(dotaiDir: string, configuredPath: string, label: string): string {
   const resolved = path.resolve(dotaiDir, configuredPath);
   const rel = path.relative(dotaiDir, resolved);
   if (rel.startsWith('..') || path.isAbsolute(rel)) {
@@ -77,7 +79,7 @@ function resolveConfinedDotaiPath(dotaiDir: string, configuredPath: string, labe
   return resolved;
 }
 
-function toDotaiLabel(dotaiDir: string, fullPath: string): string {
+export function toDotaiLabel(dotaiDir: string, fullPath: string): string {
   return path.relative(dotaiDir, fullPath).split(path.sep).join('/');
 }
 
@@ -144,7 +146,24 @@ async function readSkillFilesRecursive(
   return collected;
 }
 
-export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
+/** Reads `.dotai/config.json`, or the defaults when it does not exist. */
+export async function loadDotaiConfig(dotaiDir: string): Promise<DotaiConfig> {
+  const configPath = path.join(dotaiDir, CONFIG_FILE_NAME);
+  if (!(await fileExists(configPath))) return DotaiConfigSchema.parse({});
+  const rawConfig = stripBom(await fs.readFile(configPath, 'utf8'));
+  let parsedJson: unknown;
+  try {
+    parsedJson = JSON.parse(rawConfig);
+  } catch (err) {
+    throw new Error(`Invalid JSON in ${DOTAI_DIR_NAME}/${CONFIG_FILE_NAME}: ${(err as Error).message}`);
+  }
+  return DotaiConfigSchema.parse(parsedJson);
+}
+
+export async function loadSourceBundle(
+  rootDir: string,
+  scope: SyncScope = 'project',
+): Promise<SourceBundle> {
   const resolvedRoot = path.resolve(rootDir);
   const dotaiDir = path.join(resolvedRoot, DOTAI_DIR_NAME);
 
@@ -154,24 +173,18 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
     );
   }
 
-  const configPath = path.join(dotaiDir, CONFIG_FILE_NAME);
-  let config: DotaiConfig;
-  if (await fileExists(configPath)) {
-    const rawConfig = stripBom(await fs.readFile(configPath, 'utf8'));
-    let parsedJson: unknown;
-    try {
-      parsedJson = JSON.parse(rawConfig);
-    } catch (err) {
+  const assertInside = async (target: string): Promise<void> => {
+    if (await leavesRepository(resolvedRoot, target, scope)) {
       throw new Error(
-        `Invalid JSON in ${path.relative(resolvedRoot, configPath)}: ${(err as Error).message}`,
+        `Refusing to read "${path.relative(resolvedRoot, target).split(path.sep).join('/')}": it is a symbolic link that leaves the project. Replace it with a real file or folder.`,
       );
     }
-    config = DotaiConfigSchema.parse(parsedJson);
-  } else {
-    config = DotaiConfigSchema.parse({});
-  }
-
+  };
+  await assertInside(dotaiDir);
+  await assertInside(path.join(dotaiDir, CONFIG_FILE_NAME));
+  const config = await loadDotaiConfig(dotaiDir);
   const rulesPath = resolveConfinedDotaiPath(dotaiDir, config.rulesDir, 'rulesDir');
+  await assertInside(rulesPath);
   const rules: RuleDocument[] = [];
   const usedRuleSlugs = new Set<string>();
   if (await fileExists(rulesPath)) {
@@ -203,6 +216,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
   }
 
   const skillsPath = resolveConfinedDotaiPath(dotaiDir, config.skillsDir, 'skillsDir');
+  await assertInside(skillsPath);
   const skills: SkillDocument[] = [];
   const usedSkillSlugs = new Set<string>();
   if (await fileExists(skillsPath)) {
@@ -233,6 +247,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
   }
 
   const mcpPath = resolveConfinedDotaiPath(dotaiDir, config.mcpFile, 'mcpFile');
+  await assertInside(mcpPath);
   let mcp: McpConfig = { servers: {} };
   if (await fileExists(mcpPath)) {
     const rawMcp = stripBom(await fs.readFile(mcpPath, 'utf8'));
@@ -248,6 +263,7 @@ export async function loadSourceBundle(rootDir: string): Promise<SourceBundle> {
   }
 
   const ignorePath = resolveConfinedDotaiPath(dotaiDir, config.ignoreFile, 'ignoreFile');
+  await assertInside(ignorePath);
   let ignorePatterns: string[] = [];
   if (await fileExists(ignorePath)) {
     const rawIgnore = stripBom(await fs.readFile(ignorePath, 'utf8'));

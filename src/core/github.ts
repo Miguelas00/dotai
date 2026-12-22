@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { printable } from './printable.js';
 import type { AuditFinding, AuditResult, AuditSeverity } from '../commands/audit.js';
 
 const ANNOTATION_LEVEL: Record<AuditSeverity, 'error' | 'warning' | 'notice'> = {
@@ -10,7 +11,7 @@ const ANNOTATION_LEVEL: Record<AuditSeverity, 'error' | 'warning' | 'notice'> = 
 
 /** Escapes the message part of a GitHub workflow command. */
 export function escapeAnnotationData(value: string): string {
-  return value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
+  return printable(value.replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A'));
 }
 
 /** Escapes a property value (file, title) of a GitHub workflow command. */
@@ -41,7 +42,17 @@ export function formatGithubAnnotations(
 
 function tableCell(value: string): string {
   // Backslashes first, so an input `\|` cannot cancel the escape of its pipe.
-  return value.replace(/\r?\n/g, ' ').replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
+  // Angle brackets too: a name such as `<!--` would hide the rest of the report.
+  return value
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/</g, '&lt;');
+}
+
+/** Table cell inside a code span, where only backticks and pipes are special. */
+function codeCell(value: string): string {
+  return value.replace(/[\r\n]+/g, ' ').replace(/`/g, "'").replace(/\\/g, '\\\\').replace(/\|/g, '\\|');
 }
 
 /** Markdown for the GitHub Actions job summary. */
@@ -57,7 +68,7 @@ export function renderAuditSummaryMarkdown(result: AuditResult): string {
     lines.push('| Severity | Code | File | Message |', '| :--- | :--- | :--- | :--- |');
     for (const f of result.findings) {
       lines.push(
-        `| ${f.severity} | \`${f.code}\` | \`${tableCell(f.file)}\` | ${tableCell(f.message)} |`,
+        `| ${f.severity} | \`${f.code}\` | \`${codeCell(f.file)}\` | ${tableCell(f.message)} |`,
       );
     }
     lines.push('');

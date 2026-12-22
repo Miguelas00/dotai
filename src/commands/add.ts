@@ -19,7 +19,8 @@ import {
 import { readLockfile, verifyLockfile } from '../core/lockfile.js';
 import { assertNoSymlinkInPath } from '../core/safe-path.js';
 import type { SyncScope } from '../types.js';
-import { redactSecretsInText } from '../core/secrets.js';
+import { printable } from '../core/printable.js';
+import { redactKnownSecrets } from '../core/secrets.js';
 import { scanHiddenUnicode } from '../core/unicode.js';
 import { parseSkillFrontmatter } from './audit.js';
 import { runLock } from './lock.js';
@@ -98,7 +99,10 @@ function sha256(buf: Buffer): string {
 }
 
 function isSafeRelative(rel: string): boolean {
-  if (!rel || rel.startsWith('/') || rel.includes('\\')) return false;
+  // ":" would write to an alternate data stream on Windows; control and hidden
+  // characters could disguise a file in the preview.
+  if (!rel || rel.startsWith('/') || /[\\:\u0000-\u001f\u007f-\u009f]/.test(rel)) return false;
+  if (scanHiddenUnicode(rel).length > 0) return false;
   return rel.split('/').every((seg) => seg !== '' && seg !== '.' && seg !== '..');
 }
 
@@ -161,7 +165,7 @@ function checkContent(file: DownloadedFile, label: string): void {
   if (scanHiddenUnicode(text).length > 0) {
     throw new Error(`${label}: contains hidden Unicode characters (possible prompt injection). Not added.`);
   }
-  if (redactSecretsInText(text) !== text) {
+  if (redactKnownSecrets(text) !== text) {
     throw new Error(`${label}: contains what looks like a secret or API key. Not added.`);
   }
 }
@@ -173,7 +177,7 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
   if (!(await pathExists(dotaiDir))) {
     throw new Error(`No ${DOTAI_DIR_NAME}/ folder here. Run "dotai init" first.`);
   }
-  const bundle = await loadSourceBundle(rootDir);
+  const bundle = await loadSourceBundle(rootDir, options.scope);
   const { config } = bundle;
   const existingLock = await readLockfile(dotaiDir);
   const lockWasClean = existingLock !== null && verifyLockfile(bundle, existingLock).length === 0;
@@ -212,8 +216,9 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
       if (nested.length === 0) {
         throw new Error(`No SKILL.md found in ${source.owner}/${source.repo}${prefix ? `/${prefix}` : ''}.`);
       }
-      const shown = nested.slice(0, 25).map((d) => `  dotai add ${source.owner}/${source.repo}/${d}`);
-      if (nested.length > 25) shown.push(`  ... and ${nested.length - 25} more`);
+      // These are commands to copy: leave out names a shell would interpret.
+      const shown = nested.filter((d) => /^[\w./+@-]+$/.test(d)).slice(0, 25).map((d) => `  dotai add ${source.owner}/${source.repo}/${d}`);
+      if (nested.length > shown.length) shown.push(`  ... and ${nested.length - shown.length} more`);
       throw new Error(
         `${source.owner}/${source.repo}${prefix ? `/${prefix}` : ''} contains ${nested.length} skills. Add them one at a time:\n${shown.join('\n')}`,
       );
@@ -293,7 +298,9 @@ export async function runAdd(options: AddOptions): Promise<AddResult> {
     }
     const binary = isBinaryBuffer(content);
     const script =
-      SCRIPT_EXTENSIONS.has(path.posix.extname(rel).toLowerCase()) || entry.mode === '100755';
+      SCRIPT_EXTENSIONS.has(path.posix.extname(rel).toLowerCase()) ||
+      entry.mode === '100755' ||
+      content.subarray(0, 2).toString('latin1') === '#!';
     const file = { rel, content, binary, script };
     checkContent(file, entry.path);
     files.push(file);
@@ -411,5 +418,5 @@ export function formatAddPreview(preview: AddPreview): string[] {
   if (preview.warnings.length > 0) {
     lines.push('', ...preview.warnings.map((w) => `! ${w}`));
   }
-  return lines;
+  return lines.map(printable);
 }

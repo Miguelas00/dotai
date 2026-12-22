@@ -7,7 +7,7 @@ branding:
 
 inputs:
   version:
-    description: Version of @miguelass/dotai to run (for example 0.15.3). Empty uses the version in the action tag (uses ...@v0.15.3), or "latest" when the tag is not a version.
+    description: Version of @miguelass/dotai to run (for example 0.15.4). Empty uses the version in the action tag (uses ...@v0.15.4), or "latest" when the tag is not a version.
     required: false
     default: ''
   package:
@@ -78,7 +78,7 @@ runs:
         else
           version="$INPUT_VERSION"
           if [ -z "$version" ]; then
-            if [[ "$ACTION_REF" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            if [[ "$ACTION_REF" =~ ^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
               version="${ACTION_REF#v}"
             elif [[ "$ACTION_REF" =~ ^[0-9a-f]{40}$ ]] && [ -f "${ACTION_PATH:-}/package.json" ]; then
               # Pinned by commit SHA: run the dotai version of that exact commit.
@@ -88,7 +88,7 @@ runs:
             fi
           fi
           if ! [[ "$version" =~ ^(latest|v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?)$ ]]; then
-            fail "Input version must be latest or a version such as 0.15.3."
+            fail "Input version must be latest or a version such as 0.15.4."
           fi
           pkg="@miguelass/dotai@${version#v}"
         fi
@@ -121,7 +121,21 @@ runs:
         INPUT_TARGETS: ${{ inputs.targets }}
       run: |
         set -uo pipefail
-        dotai() { npx --yes --package "$DOTAI_PACKAGE" dotai "$@"; }
+
+        # Install dotai away from the checkout: inside it, npx would run a copy that
+        # the audited repository ships in node_modules, or obey its .npmrc.
+        pkg="$DOTAI_PACKAGE"
+        case "$pkg" in
+          # Only tarballs are paths: the checkout could hold a file named like the
+          # npm spec (@miguelass/dotai@1.2.3).
+          *.tgz | *.tar.gz)
+            [ -f "$pkg" ] && pkg="$(cd "$(dirname "$pkg")" && pwd)/$(basename "$pkg")" ;;
+        esac
+        install_dir="$(mktemp -d "${RUNNER_TEMP:-/tmp}/dotai-XXXXXX")" || exit 1
+        (cd "$install_dir" && echo '{"private":true}' > package.json &&
+          npm install --no-save --no-package-lock --no-audit --no-fund --ignore-scripts --loglevel=error "$pkg") || exit 1
+        dotai_cli="$install_dir/node_modules/@miguelass/dotai/dist/cli.js"
+        dotai() { node "$dotai_cli" "$@"; }
 
         target_args=()
         if [ -n "$INPUT_TARGETS" ]; then

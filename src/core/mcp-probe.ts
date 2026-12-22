@@ -93,7 +93,8 @@ function summarizeTools(
 }
 
 function sanitizeErrorMessage(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
+  // Servers control this text (up to 4 MiB): only the start is ever shown.
+  const msg = (err instanceof Error ? err.message : String(err)).slice(0, 4000);
   // Strip any accidental URL credentials if fetch error includes URL, and
   // tokens a server may echo back in its own error text.
   return redactSecretsInText(msg.replace(/(https?:\/\/)[^@\s]+@/gi, '$1***@')).slice(0, 240);
@@ -222,7 +223,8 @@ class StdoutRpcReader {
     while (this.buffer.length > 0) {
       const textStart = this.buffer.toString('utf8', 0, Math.min(this.buffer.length, 64));
       if (/^Content-Length:/i.test(textStart.trimStart())) {
-        const leadingTrim = textStart.length - textStart.trimStart().length;
+        const leadingTrim =
+          Buffer.byteLength(textStart) - Buffer.byteLength(textStart.trimStart());
         if (leadingTrim > 0) {
           this.buffer = this.buffer.subarray(leadingTrim);
         }
@@ -250,7 +252,9 @@ class StdoutRpcReader {
         );
         this.buffer = this.buffer.subarray(bodyStart + contentLen);
         try {
-          messages.push(JSON.parse(bodySlice) as JsonRpcResponse);
+          const parsed: unknown = JSON.parse(bodySlice);
+          // `null` or a number is valid JSON but not a JSON-RPC message.
+          if (parsed && typeof parsed === 'object') messages.push(parsed as JsonRpcResponse);
         } catch {
           // ignore malformed JSON frame
         }
@@ -475,11 +479,18 @@ async function probeStdioServer(
   } finally {
     if (timer) clearTimeout(timer);
     if (child) {
+      const proc = child as ChildProcessWithoutNullStreams;
       try {
-        (child as ChildProcessWithoutNullStreams).kill();
+        proc.kill();
       } catch {
         // already exited
       }
+      // Wrappers (npx, sh) can leave the real server running with these pipes open:
+      // closing them tells it to stop and lets dotai exit instead of waiting for it.
+      proc.stdin.destroy();
+      proc.stdout.destroy();
+      proc.stderr.destroy();
+      proc.unref();
     }
   }
 }

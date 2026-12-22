@@ -16,7 +16,7 @@ import {
 } from '../core/mcp-probe.js';
 import { scanMcpSecrets } from '../core/secrets.js';
 import { scanMcpSupplyChain } from '../core/supply-chain.js';
-import { scanHiddenUnicode, stripHiddenUnicode } from '../core/unicode.js';
+import { revealJsonEscapes, scanHiddenUnicode, stripHiddenUnicode } from '../core/unicode.js';
 import type { SyncScope, TargetName } from '../types.js';
 import { guardWrite } from '../core/safe-path.js';
 
@@ -263,7 +263,7 @@ async function fileExists(targetPath: string): Promise<boolean> {
 
 export async function runAudit(options: AuditOptions): Promise<AuditResult> {
   const scope: SyncScope = options.scope ?? 'project';
-  const bundle = await loadSourceBundle(options.rootDir);
+  const bundle = await loadSourceBundle(options.rootDir, scope);
 
   if (options.fix) {
     const fixesApplied: string[] = [];
@@ -332,7 +332,8 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
     ]) {
       const absTarget = path.join(bundle.dotaiDir, ...relTarget.split('/'));
       try {
-        const raw = await fs.readFile(absTarget, 'utf8');
+        const onDisk = await fs.readFile(absTarget, 'utf8');
+        const raw = absTarget.endsWith('.json') ? revealJsonEscapes(onDisk) : onDisk;
         const { cleaned, removedCount } = stripHiddenUnicode(raw);
         if (removedCount > 0) {
           await guardWrite(bundle.rootDir, absTarget, scope);
@@ -443,7 +444,7 @@ export async function runAudit(options: AuditOptions): Promise<AuditResult> {
 
   const mcpAbsPath = path.join(bundle.dotaiDir, bundle.config.mcpFile);
   if (await fileExists(mcpAbsPath)) {
-    const rawMcp = stripBom(await fs.readFile(mcpAbsPath, 'utf8'));
+    const rawMcp = revealJsonEscapes(stripBom(await fs.readFile(mcpAbsPath, 'utf8')));
     for (const hit of scanHiddenUnicode(rawMcp)) {
       findings.push({
         code: 'hidden-unicode',
