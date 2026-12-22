@@ -5,3 +5,7 @@ coverage/
 Thumbs.db
 *.log
 .dotai/.sync-state.json
+
+# Local planning notes (kept on disk, not published)
+docs/superpowers/
+.superpowers/
