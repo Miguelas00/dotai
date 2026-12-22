@@ -107,7 +107,7 @@ If a rule or skill already exists in a tool directory (for example, `.claude/ski
 
 During `dotai import`, if the same skill exists in two different tools with different content (e.g. `.claude/skills/` and `.cursor/skills/`), `dotai` also prompts you to pick which version to keep.
 
-For non-interactive scripts or CI, use `--on-conflict overwrite|skip|fail`.
+For non-interactive scripts or CI, use `--on-conflict overwrite|skip|fail`. A JSON settings file that dotai can't parse (for example, `.zed/settings.json` with comments) is always reported as a conflict and never replaced, even with `overwrite`.
 
 ## Quick Start
 
@@ -250,8 +250,9 @@ Before propagating files, `dotai` deterministically checks security, drift, and 
 
 - **Anti-*MCPoison* integrity lockfile (`error`):** `dotai lock` stores canonical SHA-256 hashes of MCP configs and `SKILL.md` files in `.dotai/lock.json`. If anything changes upstream (e.g. after `git pull`), `audit` flags it and `dotai sync` blocks writing until approved (`dotai lock` or `--update-lock`).
 - **Live MCP Token Tax measurer (`--mcp-tokens`, `warn`):** safely probes active stdio/HTTP MCP servers (`shell: false`, strict timeout) via `tools/list` to count exposed tools and pre-prompt schema tokens (warns past >40 tools or >10,000 tokens).
-- **Hardcoded MCP secret guard (`error`)**: scans `.dotai/mcp.json` for API tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), `Authorization` headers, and URL credentials. If an active server contains a hardcoded secret, **`dotai sync` blocks writing** so credentials aren't replicated across targets (use `${ENV_VAR}` or `--allow-secrets` to override).
+- **Hardcoded MCP secret guard (`error`)**: scans `.dotai/mcp.json` for API tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), `Authorization` and cookie headers (also inside `--header` arguments and JSON values), and URL credentials. If an active server contains a hardcoded secret, **`dotai sync` blocks writing** so credentials aren't replicated across targets (use `${ENV_VAR}` or `--allow-secrets` to override).
 - **Hidden Unicode injection guard (`error`)**: detects invisible characters (zero-width, bidi overrides `U+202E`, and Unicode Tags `U+E00xx`) used in *Rules File Backdoor* attacks across rules and `SKILL.md` (preserving legitimate ZWJ emojis) and blocks `dotai sync` unless `--allow-unsafe` is passed. Clean safely in 1 click via `dotai audit --fix`.
+- **Private file guard:** in a project, dotai refuses to read symbolic links that leave the repository or point to `.git/` or `.env` files, so a cloned repo can't copy your private files into generated ones.
 - **MCP supply-chain audit (`warn`)**: flags active `stdio` servers running unpinned packages (`npx -y pkg`, `@latest`, ranges such as `^1.2.3`, `uvx`) or inline code through a shell or interpreter (`bash -c`, `bash -lc`, `cmd /c`, `node -e`, `python -c`).
 - **`.dotai/ignore` parity & `.env` protection (`warn`)**: syncs `.dotai/ignore` to `.cursorignore`, `.clineignore`, and `.codeiumignore`, and warns when `.env` exists without exclusion (auto-fixable with `--fix`). *Note: ignore files filter AI context and do not replace OS sandboxing.*
 - **Broken repo paths & scripts (`warn`)**: verifies that backticked project paths (e.g. `src/legacy/auth.ts`) and `npm/pnpm/yarn run <script>` commands referenced in rules or `SKILL.md` files actually exist.
@@ -315,7 +316,7 @@ jobs:
       - uses: Miguelas00/dotai@v0.15.5
 ```
 
-It fails when generated files are out of sync with `.dotai/` (`dotai sync --check --clean`) or when `dotai audit` finds errors (hardcoded secrets, hidden Unicode, lockfile drift), and writes the audit score to the job summary. It runs the dotai version in the tag you use, and only installs Node.js 22 if the runner's Node is older than 22.12.
+It fails when generated files are out of sync with `.dotai/` (`dotai sync --check --clean`) or when `dotai audit` finds errors (hardcoded secrets, hidden Unicode, lockfile drift), and writes the audit score to the job summary. It runs the dotai version in the tag you use, and only installs Node.js 22 if the runner's Node is older than 22.12. dotai is installed outside your checkout, so the audited repository can't replace it. Use `v0.15.4` or later: earlier tags don't have this protection.
 
 | Input | Default | Meaning |
 | :--- | :--- | :--- |

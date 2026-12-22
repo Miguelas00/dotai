@@ -107,7 +107,7 @@ Si una regla o skill ya existe en la carpeta de una herramienta (por ejemplo `.c
 
 Al ejecutar `dotai import`, si una misma skill existe en dos herramientas distintas con contenido diferente (por ejemplo `.claude/skills/` y `.cursor/skills/`), `dotai` también te pregunta qué versión quieres conservar.
 
-Para scripts no interactivos o CI, usa `--on-conflict overwrite|skip|fail`.
+Para scripts no interactivos o CI, usa `--on-conflict overwrite|skip|fail`. Si dotai no puede interpretar un archivo de ajustes JSON (por ejemplo, `.zed/settings.json` con comentarios), siempre avisa de un conflicto y nunca lo reemplaza, ni siquiera con `overwrite`.
 
 ## Inicio rápido
 
@@ -250,8 +250,9 @@ Antes de propagar tus archivos, `dotai` audita salud, seguridad y coherencia sin
 
 - **Lockfile de integridad anti-*MCPoison* (`error`):** `dotai lock` guarda hashes SHA-256 canónicos de tus MCPs y `SKILL.md` en `.dotai/lock.json`. Si algo cambia tras un `git pull` o actualización externa, `audit` avisa y `dotai sync` bloquea la escritura hasta que apruebes (`dotai lock` o `--update-lock`).
 - **Medidor real de *MCP Token Tax* (`--mcp-tokens`, `warn`):** consulta de forma segura (`shell: false`, con timeout) el método `tools/list` de tus servidores MCP activos para medir cuántas herramientas y tokens exactos inyectan antes del primer prompt (avisa si superas 40 herramientas o 10.000 tokens).
-- **Bloqueo automático de secretos en MCPs (`error`)**: escanea `.dotai/mcp.json` en busca de tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), cabeceras `Authorization` o credenciales en URLs. Si hay un secreto real en un servidor activo, **`dotai sync` bloquea la escritura** para que no lo repliques en múltiples carpetas (usa `${ENV_VAR}` o `--allow-secrets` si es intencional).
+- **Bloqueo automático de secretos en MCPs (`error`)**: escanea `.dotai/mcp.json` en busca de tokens (`ghp_...`, `sk-...`, `AIza...`, `AKIA...`), cabeceras `Authorization` y cookies (también dentro de argumentos `--header` y de valores JSON) o credenciales en URLs. Si hay un secreto real en un servidor activo, **`dotai sync` bloquea la escritura** para que no lo repliques en múltiples carpetas (usa `${ENV_VAR}` o `--allow-secrets` si es intencional).
 - **Detección y bloqueo de Unicode oculto (`error`)**: detecta caracteres invisibles (zero-width, bidi overrides `U+202E` y Unicode Tags `U+E00xx`) usados en ataques *Rules File Backdoor* sobre reglas o `SKILL.md` (respeta emojis ZWJ legítimos) y bloquea `dotai sync` salvo `--allow-unsafe`. Límpialos en 1 clic con `dotai audit --fix`.
+- **Protección de archivos privados:** en un proyecto, dotai se niega a leer enlaces simbólicos que salgan del repositorio o apunten a `.git/` o a archivos `.env`, para que un repositorio clonado no pueda copiar tus archivos privados en los generados.
 - **Auditoría supply-chain en MCPs (`warn`)**: alerta sobre servidores activos con paquetes sin versión fijada (`npx -y pkg`, `@latest`, rangos como `^1.2.3`, `uvx`) o que ejecutan código en línea con una shell o un intérprete (`bash -c`, `bash -lc`, `cmd /c`, `node -e`, `python -c`).
 - **Paridad de `.dotai/ignore` y protección `.env` (`warn`)**: sincroniza `.dotai/ignore` hacia `.cursorignore`, `.clineignore` y `.codeiumignore`, y avisa si existe `.env` sin excluir (añadible automáticamente con `--fix`). *Nota: los archivos ignore filtran contexto de IA y no sustituyen al sandbox del sistema operativo.*
 - **Rutas y scripts rotos (`warn`)**: comprueba de forma determinista si las rutas de archivos (p. ej. `src/legacy/auth.ts`) o scripts (`npm run ...`) citados en tus reglas o `SKILL.md` realmente existen en el proyecto.
@@ -315,7 +316,7 @@ jobs:
       - uses: Miguelas00/dotai@v0.15.5
 ```
 
-Falla si los archivos generados no están al día con `.dotai/` (`dotai sync --check --clean`) o si `dotai audit` encuentra errores (secretos escritos en claro, Unicode oculto, lockfile alterado), y escribe la puntuación en el resumen de la ejecución. Usa la versión de dotai de la etiqueta que pongas, y solo instala Node.js 22 si el Node del runner es anterior a 22.12.
+Falla si los archivos generados no están al día con `.dotai/` (`dotai sync --check --clean`) o si `dotai audit` encuentra errores (secretos escritos en claro, Unicode oculto, lockfile alterado), y escribe la puntuación en el resumen de la ejecución. Usa la versión de dotai de la etiqueta que pongas, y solo instala Node.js 22 si el Node del runner es anterior a 22.12. dotai se instala fuera de tu repositorio, así que el repositorio auditado no puede sustituirlo. Usa `v0.15.4` o posterior: las etiquetas anteriores no tienen esta protección.
 
 | Entrada | Por defecto | Qué hace |
 | :--- | :--- | :--- |
