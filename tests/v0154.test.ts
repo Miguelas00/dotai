@@ -175,6 +175,9 @@ describe('secrets in MCP arguments', () => {
         expect(redactSecretsInText(text)).not.toContain(BEARER);
       }
     }
+    for (const header of ['Authorization: Bearer', 'X-Auth-Key:', 'Cookie:']) {
+      expect(redactSecretsInText(`run --header ${header} ${BEARER} --config ./a/b.json`)).not.toContain(BEARER);
+    }
     const prose = 'Invalid token: expected a string. See https://example.com/docs: it explains more';
     expect(redactSecretsInText(prose)).toBe(prose);
   });
@@ -202,7 +205,7 @@ describe('secrets in MCP arguments', () => {
     const started = Date.now();
     expect(extractInlineCodeSpans(`"${'`'.repeat(200_000)}`)).toEqual([]);
     expect(extractInlineCodeSpans('see `a/b.ts` and ``c d``')).toEqual(['a/b.ts', 'c d']);
-    for (const text of ['a.'.repeat(250_000), 'a-'.repeat(250_000), '\n'.repeat(500_000)]) {
+    for (const text of ['a.'.repeat(250_000), 'a-'.repeat(250_000), '\n'.repeat(500_000), 'a-b:'.repeat(125_000), 'x-token:/'.repeat(60_000)]) {
       expect(redactSecretsInText(text)).toBe(text);
     }
     expect(Date.now() - started).toBeLessThan(5000);
@@ -310,6 +313,23 @@ describe.skipIf(process.platform === 'win32')('links that leave the project', ()
     }
     await fs.symlink('.env.local', path.join(dir, 'CLAUDE.md'));
     expect((await runImport({ rootDir: dir })).skippedLinks).toEqual(['CLAUDE.md']);
+  });
+
+  it('leaves out nested .env and .git when skills are read through a link', async () => {
+    const skill = '---\nname: api\ndescription: d\n---\nx\n';
+    const dir = await project({
+      '.dotai/config.json': '{}',
+      'packages/api/SKILL.md': skill,
+      'packages/api/.env': 'K=1',
+      'packages/api/.git/config': 'x',
+    });
+    await fs.symlink('../packages', path.join(dir, '.dotai/skills'));
+    await fs.mkdir(path.join(dir, '.claude'));
+    await fs.symlink('../packages', path.join(dir, '.claude/skills'));
+    const bundle = await loadSourceBundle(dir);
+    expect(bundle.skills[0]!.files.map((f) => f.relativePath)).toEqual(['SKILL.md']);
+    await fs.rm(path.join(dir, '.dotai/skills'));
+    expect((await runImport({ rootDir: dir })).importedSkills).toEqual(['.dotai/skills/api/SKILL.md']);
   });
 
   it('import skips them and reports it', async () => {

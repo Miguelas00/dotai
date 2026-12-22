@@ -70,6 +70,21 @@ async function repositoryRoot(realRoot: string): Promise<string> {
   }
 }
 
+/** `.git` and `.env*`: never read through a link, at any depth. */
+export function isPrivateName(name: string): boolean {
+  return /^\.(?:git|env(?:\..*)?)$/i.test(name);
+}
+
+/** True when a symbolic link takes part in `target`, between the project root and it. */
+export async function isReadThroughLink(rootDir: string, target: string): Promise<boolean> {
+  try {
+    const [realRoot, realTarget] = await Promise.all([fs.realpath(rootDir), fs.realpath(target)]);
+    return realTarget !== path.join(realRoot, path.relative(path.resolve(rootDir), path.resolve(target)));
+  } catch {
+    return false; // missing or dangling: there is nothing to read
+  }
+}
+
 function isInside(folder: string, target: string): boolean {
   const rel = path.relative(folder, target);
   return rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
@@ -87,18 +102,10 @@ export async function leavesRepository(
   scope: SyncScope = 'project',
 ): Promise<boolean> {
   if (scope === 'global') return false;
-  let realTarget: string;
-  try {
-    realTarget = await fs.realpath(target);
-  } catch {
-    return false; // missing or dangling: there is nothing to read
-  }
+  if (!(await isReadThroughLink(rootDir, target))) return false;
+  const realTarget = await fs.realpath(target);
   const realRoot = await fs.realpath(rootDir);
-  if (realTarget === path.join(realRoot, path.relative(path.resolve(rootDir), path.resolve(target)))) {
-    return false; // no link involved
-  }
   const boundary = await repositoryRoot(realRoot);
   if (!isInside(boundary, realTarget) || isInside(realTarget, realRoot)) return true;
-  const segments = path.relative(boundary, realTarget).toLowerCase().split(path.sep);
-  return segments.includes('.git') || segments.some((s) => /^\.env(?:$|\.)/.test(s));
+  return path.relative(boundary, realTarget).split(path.sep).some(isPrivateName);
 }

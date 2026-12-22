@@ -13,7 +13,7 @@ import {
   type SyncScope,
 } from '../types.js';
 import { parseRuleMarkdown, stripBom } from './frontmatter.js';
-import { leavesRepository } from './safe-path.js';
+import { isPrivateName, isReadThroughLink, leavesRepository } from './safe-path.js';
 
 export const DOTAI_DIR_NAME = '.dotai';
 export const CONFIG_FILE_NAME = 'config.json';
@@ -112,15 +112,17 @@ function disambiguateSlug(baseSlug: string, usedSlugs: Set<string>): string {
 async function readSkillFilesRecursive(
   baseDir: string,
   currentDir: string,
+  skipPrivate: boolean,
 ): Promise<SkillFile[]> {
   const entries = await fs.readdir(currentDir, { withFileTypes: true });
   entries.sort((a, b) => a.name.localeCompare(b.name, 'en'));
   const collected: SkillFile[] = [];
 
   for (const entry of entries) {
+    if (skipPrivate && isPrivateName(entry.name)) continue;
     const fullPath = path.join(currentDir, entry.name);
     if (entry.isDirectory()) {
-      collected.push(...(await readSkillFilesRecursive(baseDir, fullPath)));
+      collected.push(...(await readSkillFilesRecursive(baseDir, fullPath, skipPrivate)));
     } else if (entry.isFile()) {
       const rel = path.relative(baseDir, fullPath).split(path.sep).join('/');
       const buf = await fs.readFile(fullPath);
@@ -217,6 +219,7 @@ export async function loadSourceBundle(
 
   const skillsPath = resolveConfinedDotaiPath(dotaiDir, config.skillsDir, 'skillsDir');
   await assertInside(skillsPath);
+  const skipPrivate = scope === 'project' && (await isReadThroughLink(resolvedRoot, skillsPath));
   const skills: SkillDocument[] = [];
   const usedSkillSlugs = new Set<string>();
   if (await fileExists(skillsPath)) {
@@ -228,7 +231,7 @@ export async function loadSourceBundle(
 
     for (const dirName of skillDirs) {
       const dirPath = path.join(skillsPath, dirName);
-      const files = await readSkillFilesRecursive(dirPath, dirPath);
+      const files = await readSkillFilesRecursive(dirPath, dirPath, skipPrivate);
       if (files.length === 0) continue;
       const skillMd = files.find((f) => f.relativePath === 'SKILL.md' && !f.binaryContent);
       const filter = skillMd

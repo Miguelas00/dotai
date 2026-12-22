@@ -198,7 +198,8 @@ function checkKeyValueSecret(
   if (
     (SENSITIVE_KEY_PATTERN.test(key) || (isHeader && /^cookie$/i.test(key))) &&
     value.length >= 12 &&
-    !isLocalPathOrUrl(value)
+    // A header followed by more text (`Bearer x --config ./a.json`) is not a path.
+    ((isHeader && /\s/.test(value)) || !isLocalPathOrUrl(value))
   ) {
     return { rule: 'sensitive-key', secretForPreview: value };
   }
@@ -820,17 +821,20 @@ function redactHeaderText(text: string): string {
   let last = 0;
   for (let match = names.exec(text); match; match = names.exec(text)) {
     const name = match[1]!;
-    const isHeaderName = /^(?:authorization|cookie)$/i.test(name) || name.includes('-');
+    const isHeaderName = /^(?:authorization|cookie)$/i.test(name) || (name.includes('-') && SENSITIVE_KEY_PATTERN.test(name));
     if (!isHeaderName && !SENSITIVE_KEY_PATTERN.test(name)) continue;
     // A header value runs to the closing quote, whatever its scheme. A plain word
     // ("token: ...") may be prose: there only one long word with a digit counts.
     const valueRe = isHeaderName ? /[^"'\\\r\n]+/y : /(?=[^\s"'\\]{0,200}\d)[^\s"'\\]{12,}/y;
     valueRe.lastIndex = names.lastIndex;
     const value = valueRe.exec(text)?.[0];
-    if (!value || !checkKeyValueSecret(name, value, true)) continue;
-    out += text.slice(last, names.lastIndex) + maskSecretValue(value);
-    last = valueRe.lastIndex;
-    names.lastIndex = last;
+    if (!value) continue;
+    const valueStart = names.lastIndex;
+    // Always move past the value: scanning it again per name would be quadratic.
+    names.lastIndex = valueRe.lastIndex;
+    if (!checkKeyValueSecret(name, value, true)) continue;
+    out += text.slice(last, valueStart) + maskSecretValue(value);
+    last = names.lastIndex;
   }
   return out + text.slice(last);
 }
