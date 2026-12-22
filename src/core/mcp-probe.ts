@@ -101,10 +101,29 @@ function sanitizeErrorMessage(err: unknown): string {
 
 const WIN_CMD_META_REGEX = /[&|<>^%\r\n!]/;
 
-function quoteCmdToken(arg: string): string {
+/**
+ * Quotes one argument the way the Windows C runtime parses it: backslashes are
+ * literal unless they precede a quote, so they are doubled before an escaped
+ * quote and before the closing quote (`C:\dir\` must not escape it).
+ */
+export function quoteCmdToken(arg: string): string {
   if (arg.length === 0) return '""';
   if (!/[\s"]/.test(arg)) return arg;
-  return `"${arg.replace(/"/g, '\\"')}"`;
+  let out = '"';
+  let backslashes = 0;
+  for (const ch of arg) {
+    if (ch === '\\') {
+      backslashes += 1;
+      continue;
+    }
+    if (ch === '"') {
+      out += `${'\\'.repeat(backslashes * 2 + 1)}"`;
+    } else {
+      out += `${'\\'.repeat(backslashes)}${ch}`;
+    }
+    backslashes = 0;
+  }
+  return `${out}${'\\'.repeat(backslashes * 2)}"`;
 }
 
 function isExistingFile(filePath: string): boolean {
